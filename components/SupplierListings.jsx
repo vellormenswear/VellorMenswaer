@@ -3,11 +3,10 @@ import {useEffect,useRef,useState} from 'react';
 import CategoryPicker from '@/components/CategoryPicker';
 import VariantGrid from '@/components/VariantGrid';
 import GroupedVariants from '@/components/GroupedVariants';
-import {patchRows} from '@/lib/grouped-variants.mjs';
+import {patchRows,toggleListingColor,toggleListingSize} from '@/lib/grouped-variants.mjs';
 import groupedStyles from './GroupedVariants.module.css';
-import {expandVariantGrid,combinationKey} from '@/lib/variant-grid.mjs';
 import {availabilityFields,variantAvailable} from '@/lib/stock-availability.mjs';
-import {quickColors,paletteSection,SHOE_SIZES,variantRootSlug,WATCH_SIZE} from '@/lib/variant-options.mjs';
+import {variantRootSlug,WATCH_SIZE} from '@/lib/variant-options.mjs';
 import {LISTING_LIMIT,listingMoney,validateListing} from '@/lib/supplier-listing-rules.mjs';
 import styles from './SupplierListings.module.css';
 
@@ -15,7 +14,7 @@ const statusLabel={pending:'Aguardando aprovação',approved:'Aprovado',rejected
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const key=()=>globalThis.crypto.randomUUID();
 const variant=()=>({key:key(),id:null,label:'',sizes:[],sku:'',cost_cents:'',stock_mode:'availability',stock:null,supplier_available:true,image_url:'',preparation_days:'2',delivery_days_min:'5',delivery_days_max:'15'});
-const fresh=()=>({name:'',description:'',department:'',category_id:'',variants:[variant()]});
+const fresh=()=>({name:'',description:'',department:'',category_id:'',variants:[]});
 const editing=a=>({...a,variants:(a.variants||[]).map(v=>({...v,key:v.key||key(),sizes:Array.isArray(v.sizes)?v.sizes:[],cost_cents:v.cost_cents==null?'':(Number(v.cost_cents)/100).toFixed(2).replace('.',','),...availabilityFields(v),expected_available:a.status==='approved'&&v.id?variantAvailable(v):undefined}))});
 async function api(action,payload){
  const r=await fetch('/api/suppliers/'+action,{method:payload?'POST':'GET',headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined,cache:'no-store'});
@@ -36,8 +35,7 @@ export default function SupplierListings({categories,onChanged,refreshToken,list
  function change(k,v){setEditor(p=>p?{...p,[k]:v}:p);setErrors(old=>{const next={...old};delete next[k];return next;});}
  function changeVariant(id,k,v){setEditor(p=>p?{...p,variants:p.variants.map(row=>row.key===id?{...row,[k]:v}:row)}:p);setErrors(old=>{const next={...old};const i=editor?.variants.findIndex(row=>row.key===id);delete next['variants.'+i+'.'+k];return next;});}
  function removeVariant(id){setEditor(p=>({...p,variants:p.variants.filter(v=>v.key!==id)}));setErrors({});}
- function generate(colors,sizes){try{const variants=expandVariantGrid(editor.variants,colors,sizes,{root,limit:LISTING_LIMIT,create:(seed,{color})=>({...variant(),cost_cents:seed?.cost_cents||'',preparation_days:seed?.preparation_days??'2',delivery_days_min:seed?.delivery_days_min??'5',delivery_days_max:seed?.delivery_days_max??'15',image_url:seed&&combinationKey(seed.label,'')===combinationKey(color,'')?seed.image_url||'':''})});setEditor(p=>({...p,variants}));setErrors({})}catch(e){setErrors({variants:e.message})}}
- function addVariant(){setEditor(p=>({...p,variants:[...p.variants,{...variant(),...(root==='relogios'?{sizes:[WATCH_SIZE]}:{})}]}));setErrors({});}
+ function editSelection(action,...args){try{const variants=action(editor.variants,...args,{root,limit:LISTING_LIMIT,fields:['cost_cents'],create:seed=>({...variant(),cost_cents:seed?.cost_cents||'',preparation_days:seed?.preparation_days??'2',delivery_days_min:seed?.delivery_days_min??'5',delivery_days_max:seed?.delivery_days_max??'15',image_url:seed?.image_url||''})});setEditor(p=>({...p,variants}));setErrors({})}catch(e){setErrors({variants:e.message})}}
  function splitLegacy(row){
   // Confirmação individual para combinações legadas; não inferir disponibilidade por tamanho.
   setEditor(p=>({...p,variants:p.variants.flatMap(v=>v.key!==row.key?[v]:v.sizes.map(size=>({...v,key:key(),id:null,sku:'',expected_available:undefined,sizes:[size],stock:null,supplier_available:false})))}));setErrors({});
@@ -49,7 +47,8 @@ export default function SupplierListings({categories,onChanged,refreshToken,list
 
  async function save(e){
   e.preventDefault();if(lock.current||uploads.current.size||!editor)return;
-  const payload={...editor,variants:editor.variants.map(({reported_stock,stock,stock_mode,...v})=>({...v,stock_mode:'availability',stock:null,cost_cents:listingMoney(v.cost_cents)})),request_id:request.current};
+  if(editor.variants.some(v=>v.draft)){setErrors({variants:'Selecione os tamanhos disponíveis de cada cor.'});return;}
+  const payload={...editor,variants:editor.variants.map(({reported_stock,stock,stock_mode,draft,...v})=>({...v,stock_mode:'availability',stock:null,cost_cents:listingMoney(v.cost_cents)})),request_id:request.current};
   const checked=validateListing(payload,variantRootSlug(categories,editor.category_id));
   if(Object.keys(checked.errors).length){focusFields(checked.errors);return;}
   lock.current=true;setBusy(true);setErrors({});setNotice(null);
@@ -80,22 +79,19 @@ export default function SupplierListings({categories,onChanged,refreshToken,list
    <Field name="description" label="Descrição" error={errors.description}><textarea {...fieldAttrs('description')} value={editor.description||''} onChange={e=>change('description',e.target.value)} maxLength={4000}/></Field>
    <Field name="department" label="Departamento" error={errors.department}><select {...fieldAttrs('department')} value={editor.department||''} onChange={e=>change('department',e.target.value)}><option value="">Selecione</option><option value="masculino">Masculino</option><option value="feminino">Feminino</option></select></Field>
    <div data-field="category_id" className={errors.category_id?styles.invalid:undefined}><CategoryPicker categories={categories} value={editor.category_id} onChange={v=>change('category_id',v)}/>{errors.category_id&&<p className={styles.error} role="alert">{errors.category_id}</p>}</div>
-   <h3>Variações</h3><VariantGrid key={root} root={root} onGenerate={generate} disabled={disabled}/>
+   <h3>Variações</h3><VariantGrid key={root} root={root} rows={editor.variants} onColor={label=>editSelection(toggleListingColor,label)} disabled={disabled}/>
    {errors.variants&&<p className={styles.error} data-field="variants">{errors.variants}</p>}
-   <GroupedVariants watch={root==='relogios'} rows={editor.variants} fields={[{key:'cost_cents',label:'Preço do fornecedor (R$)'}]} onPatch={patchGroup} onUpload={upload} uploading={Object.values(uploading).some(Boolean)} errors={groupError} canRemove={()=>editor.variants.length>1} onRemove={removeVariant} renderDetails={(v,i)=>{
+   <GroupedVariants root={root} onSize={(label,size)=>editSelection(toggleListingSize,label,size)} watch={root==='relogios'} rows={editor.variants} fields={[{key:'cost_cents',label:'Preço do fornecedor (R$)'}]} onPatch={patchGroup} onUpload={upload} uploading={Object.values(uploading).some(Boolean)} errors={groupError} canRemove={v=>!!v.id&&editor.variants.length>1} onRemove={removeVariant} renderDetails={(v,i)=>{
     const prefix='variants.'+i+'.',legacy=v.sizes.length>1||v.id&&v.sizes.length!==1;
-    const fixed=!!v.id&&!legacy;
-    const sizes=root==='calcados'?SHOE_SIZES:root==='vestuario'?['PP','P','M','G','GG','XG','XXG','Único']:['Único','P','M','G'];
     const text=(name,label,type='text')=><Field key={name} name={prefix+name} label={label} error={errors[prefix+name]}><input {...fieldAttrs(prefix+name)} type={type} min={type==='number'?0:undefined} step={type==='number'?1:undefined} inputMode={name==='cost_cents'?'decimal':undefined} readOnly={name==='sku'&&!!v.id} value={v[name]??''} onChange={e=>changeVariant(v.key,name,e.target.value)}/></Field>;
     return <>     {legacy&&<p className={styles.error}>Esta variação antiga precisa ser substituída por combinações individuais. {v.sizes.length>1&&<button type="button" className="tiny" disabled={disabled||editor.variants.length+v.sizes.length-1>LISTING_LIMIT} onClick={()=>splitLegacy(v)}>Separar tamanhos</button>}{v.sizes.length===0&&<button type="button" className="tiny" disabled={disabled} onClick={()=>{changeVariant(v.key,'id',null);changeVariant(v.key,'sku','');}}>Criar nova combinação</button>}</p>}
      <div className={styles.grid}>
-      <Field name={prefix+'label'} label="Cor / modelo" error={errors[prefix+'label']}><input {...fieldAttrs(prefix+'label')} list={'colors-'+v.key} readOnly={fixed} value={v.label} onChange={e=>changeVariant(v.key,'label',e.target.value)} maxLength={120}/><datalist id={'colors-'+v.key}>{quickColors(root).map(([c])=><option value={c} key={c}/>)}</datalist>{!fixed&&<div className="vll-option-grid" role="group" aria-label="Cores disponíveis">{quickColors(root).map(([name,hex],i)=>[...(paletteSection(root,i)?[<span key={'palette-heading-'+i} className="small" style={{flexBasis:'100%',gridColumn:'1 / -1'}}>{paletteSection(root,i)}</span>]:[]),<button type="button" key={name} className="vll-option-chip" aria-label={name} aria-pressed={v.label===name} onClick={()=>changeVariant(v.key,'label',name)}>{hex&&<span className="vll-color-swatch" style={{background:hex}} aria-hidden="true"/>}{name}</button>])}</div>}</Field>
-      {root==='relogios'?<p className="small" data-field={prefix+'sizes'}>Tamanho único{v.id&&v.sizes[0]?.toUpperCase()!==WATCH_SIZE?' · '+v.sizes.join(', '):''}{errors[prefix+'sizes']&&<span role="alert" className={styles.error}>{errors[prefix+'sizes']}</span>}</p>:<Field name={prefix+'sizes'} label={root==='calcados'?'Numeração (BR)':'Tamanho'} error={errors[prefix+'sizes']}><input {...fieldAttrs(prefix+'sizes')} list={'sizes-'+v.key} readOnly={fixed||legacy} value={v.sizes.join(', ')} onChange={e=>changeVariant(v.key,'sizes',[e.target.value])} maxLength={30}/><datalist id={'sizes-'+v.key}>{sizes.map(x=><option value={x} key={x}/>)}</datalist>{!fixed&&!legacy&&<div className="vll-option-grid" role="group" aria-label={root==='calcados'?'Numerações de calçados':'Tamanhos disponíveis'}>{sizes.map(size=><button type="button" key={size} className="vll-option-chip vll-size-chip" aria-label={size} aria-pressed={v.sizes.includes(size)} onClick={()=>changeVariant(v.key,'sizes',[size])}>{size}</button>)}</div>}</Field>}
+      {legacy&&<p className="small" data-field={prefix+'sizes'}>{v.sizes.join(', ')}</p>}
       {text('sku','SKU (opcional se novo)')}
       {text('preparation_days','Preparação (dias úteis)','number')}{text('delivery_days_min','Entrega mínima (dias úteis)','number')}{text('delivery_days_max','Entrega máxima (dias úteis)','number')}
      </div></>;
    }}/>
-   <div className={styles.head}><button type="button" className="btn ghost" disabled={disabled||editor.variants.length>=LISTING_LIMIT} onClick={addVariant}>+ Variação</button><button type="button" className="btn ghost" disabled={disabled} onClick={close}>Cancelar</button><button className="btn gold" disabled={disabled}>{busy?'Enviando...':editor.status==='inactive'?'Salvar alterações':'Enviar para aprovação'}</button></div>
+   <div className={styles.head}><button type="button" className="btn ghost" disabled={disabled} onClick={close}>Cancelar</button><button className="btn gold" disabled={disabled}>{busy?'Enviando...':editor.status==='inactive'?'Salvar alterações':'Enviar para aprovação'}</button></div>
    </fieldset>
   </form>:<>
    <div className={styles.grid}><div className="field"><label htmlFor="listing-search">Buscar anúncio</label><input id="listing-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nome, código ou SKU"/></div><div className="field"><label htmlFor="listing-filter">Status</label><select id="listing-filter" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">Todos</option>{Object.entries(statusLabel).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></div></div>
