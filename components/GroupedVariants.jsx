@@ -9,7 +9,7 @@ import styles from './GroupedVariants.module.css';
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export function ColorHeading({label,count}){
  const swatch=[...CLOTHING_COLORS,...WATCH_COLORS].find(([name])=>combinationKey(name,'')===combinationKey(label,''))?.[1];
- return <div className={styles.colorHead}>{swatch&&<span className="vll-color-swatch" style={{backgroundColor:swatch}} aria-hidden="true"/>}<strong>{label||'Variação única'}</strong><small>{count} {count===1?'variação':'variações'}</small></div>;
+ return <div className={styles.colorHead}>{swatch&&<span className="vll-color-swatch" style={{background:swatch}} aria-hidden="true"/>}<strong>{label||'Variação única'}</strong><small>{count} {count===1?'variação':'variações'}</small></div>;
 }
 export function PriceMode({mode,onChange}){
  return <div className={styles.mode} role="group" aria-label="Modo de preço">{[['unique','Preço único'],['color','Preço por variação']].map(([key,label])=><button type="button" className="vll-option-chip" key={key} aria-label={label} aria-pressed={mode===key} onClick={()=>onChange(key)}>{label}</button>)}</div>;

@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {variantRootSlug,quickColors,SHOE_SIZES,WATCH_SIZE,normalizeVariantSizes,validFootwearSizes} from '@/lib/variant-options.mjs';
+import {variantRootSlug,quickColors,paletteSection,SHOE_SIZES,WATCH_SIZE,normalizeVariantSizes,validFootwearSizes} from '@/lib/variant-options.mjs';
 import Field from '@/components/Field';
 
 export default function VariantOptions({categories=[],categoryId,label='',sizes=[],onLabel,onSizes,singleSize=false,optionalLabel=false}){
@@ -25,7 +25,7 @@ export default function VariantOptions({categories=[],categoryId,label='',sizes=
  return <>
  {['vestuario','calcados','relogios'].includes(root)?<fieldset className="vll-variant-options field"><legend>Cor da variação{optionalLabel?' (opcional)':''}</legend>
   <p className="small">Marque uma cor para esta variação. Cadastre outra variação para associar outra cor e sua própria foto.</p>
-  <div className="vll-option-grid" role="group" aria-label="Cores disponíveis">{palette.map(([name,hex])=><button key={name} type="button" className="vll-option-chip" aria-label={name} aria-pressed={label===name} onClick={()=>{setCustomColor(false);onLabel(name)}}>{hex&&<span className="vll-color-swatch" style={{backgroundColor:hex}} aria-hidden="true"/>}{name}</button>)}
+  <div className="vll-option-grid" role="group" aria-label="Cores disponíveis">{palette.map(([name,hex],i)=>[...(paletteSection(root,i)?[<span key={'palette-heading-'+i} className="small" style={{flexBasis:'100%',gridColumn:'1 / -1'}}>{paletteSection(root,i)}</span>]:[]),<button key={name} type="button" className="vll-option-chip" aria-label={name} aria-pressed={label===name} onClick={()=>{setCustomColor(false);onLabel(name)}}>{hex&&<span className="vll-color-swatch" style={{background:hex}} aria-hidden="true"/>}{name}</button>])}
   <button type="button" className="vll-option-chip" aria-label="Outra cor / combinação" aria-pressed={showCustom} onClick={()=>{setCustomColor(true);if(chosenColor)onLabel('')}}>Outra cor / combinação</button></div>
   {showCustom&&<Field label="Nome da cor ou combinação" name="custom-color" value={label} onChange={onLabel}/>}
   {label&&<p className="small">Cor selecionada: <b>{label}</b></p>}
