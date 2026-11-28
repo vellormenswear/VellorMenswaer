@@ -49,3 +49,5 @@
 :global(.vll-layout-content[data-season]) .scope,:global(.vll-layout-content[data-season]) .panel{--group-gradient:linear-gradient(90deg,var(--season-left) 0%,var(--season-mid) 50%,var(--season-right) 100%)}
 @media(max-width:620px){.groups{padding:0 10px}.color{padding:12px 0}.content{grid-template-columns:82px minmax(0,1fr);gap:10px}.prices{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),210px))}.mode{gap:5px}.size{min-width:40px;min-height:43px}.scope :global(.vll-variant-options .flexrow input.form){flex:1 1 110px;width:auto}.scope :global(.vll-variant-options .tiny){flex:0 0 auto}}
 @media(max-width:360px){.content{grid-template-columns:70px minmax(0,1fr);gap:8px}.upload strong{font-size:10px}}
+
+.sizeCustom{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:3px 0;min-width:0}.scope .sizeCustom input{width:145px;max-width:100%;flex:0 1 145px;min-width:0;min-height:34px;padding:6px 9px;font-size:12px;border-radius:7px}.scope .sizeCustom :global(.tiny){flex:0 0 auto}
