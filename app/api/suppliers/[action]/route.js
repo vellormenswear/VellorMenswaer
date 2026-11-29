@@ -63,7 +63,7 @@ export async function GET(req,{params}){try{const {action}=await params;const q=
     pendingOnly?sql("SELECT s.id,s.business_name,s.integration_provider FROM suppliers s LEFT JOIN users u ON u.id=s.user_id WHERE s.launch_archived_at IS NULL AND (s.integration_provider='youdraw' OR (u.id IS NOT NULL AND u.launch_archived_at IS NULL)) ORDER BY s.created_at DESC"):sql(`SELECT s.*,u.full_name,u.email,EXISTS(SELECT 1 FROM supplier_pix_accounts pix WHERE pix.supplier_id=s.id) AS pix_registered FROM suppliers s LEFT JOIN users u ON u.id=s.user_id WHERE s.launch_archived_at IS NULL AND (s.integration_provider='youdraw' OR (u.id IS NOT NULL AND u.launch_archived_at IS NULL)) ORDER BY s.created_at DESC`),
     pendingOnly?null:sql('SELECT id,email,expires_at,used_at,revoked_at,created_at FROM supplier_invites ORDER BY created_at DESC LIMIT 70'),
     registryOnly?null:sql(`SELECT sub.*,s.business_name FROM supplier_submissions sub JOIN suppliers s ON s.id=sub.supplier_id WHERE sub.status<>'deleted' ORDER BY (sub.status='pending') DESC,sub.created_at DESC LIMIT 100`),
-    registryOnly||pendingOnly?null:sql('SELECT id,name FROM categories WHERE active ORDER BY name'),
+    registryOnly?null:sql('SELECT c.id,c.name FROM categories c LEFT JOIN categories root ON root.id=c.parent_id WHERE c.active AND COALESCE(root.active,true) ORDER BY c.name'),
     registryOnly?null:sql(`SELECT COUNT(*)::int AS total FROM product_variants v JOIN products p ON p.id=v.product_id WHERE p.supplier_id IS NULL AND p.launch_archived_at IS NULL`)
    ]);return ok({suppliers:suppliers.rows,...(invites?{invites:invites.rows}:{}),...(queue?{queue:queue.rows}:{}),...(categories?{categories:categories.rows}:{}),...(unlinked?{unlinked_variants:unlinked.rows[0].total}:{})})
   }
