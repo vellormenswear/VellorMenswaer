@@ -23,6 +23,8 @@ async function createCheckout(batch,u){
  if(existing.rowCount){const current=existing.rows[0];ensure(current.status==='pending'&&current.checkout_url,current.status==='creating'?'Criação da cobrança ainda não confirmada. Não gere outra cobrança; consulte o atendimento.':'Checkout encerrado. Consulte seus pedidos.',409);const valid=await sql("SELECT 1 FROM supplier_order_groups WHERE checkout_batch_id=$1 AND customer_id=$2 AND payment_status='pending' AND order_id IS NULL AND checkout_expires_at>now() LIMIT 1",[batch,u.id]);ensure(valid.rowCount,'Checkout expirado.',409);return{checkout_url:current.checkout_url,checkout_id:batch}}
  const groups=await sql("SELECT g.* FROM supplier_order_groups g WHERE g.checkout_batch_id=$1 AND g.customer_id=$2 AND g.payment_status='pending' AND g.order_id IS NULL ORDER BY g.id",[batch,u.id]);
  ensure(groups.rowCount&&groups.rows.every(g=>new Date(g.checkout_expires_at)>new Date()),'Checkout expirado ou itens indisponiveis.',409);
+ // A retry without an already-issued link must meet the same CPF requirement.
+ for(const group of groups.rows){const recipient=group.recipient_snapshot;ensure(uuid(recipient?.id),'Informe um CPF válido do destinatário antes de gerar o pagamento.',400);const document=(await sql('SELECT d.cpf FROM youdraw_recipient_documents d JOIN addresses a ON a.id=d.address_id WHERE d.address_id=$1 AND d.recipient_name=$2 AND a.user_id=$3',[recipient.id,recipient.recipient,u.id])).rows[0];ensure(normalizeRecipientCpf(document?.cpf),'Informe um CPF válido do destinatário antes de gerar o pagamento.',400);}
  const info=buildInfinitepayCheckout(groups.rows,{batchId:batch,site:process.env.SITE_URL.replace(/\/$/,''),
   expiresAt:groups.rows[0].checkout_expires_at});
  // Reserva idempotente ANTES da chamada externa: dois requests simultaneos
@@ -80,14 +82,15 @@ export async function POST(req,{params}){try{
  ensure(uuid(x.idempotency_key),'Atualize a página para iniciar uma tentativa de pagamento válida.',400);
  ensure(Number.isSafeInteger(x.expected_total_cents)&&x.expected_total_cents>=100,'Atualize a cotação para confirmar o valor da compra.',400);
  let requestHash;try{requestHash=checkoutRequestHash(x)}catch{throw new HttpError(400,'Carrinho inválido.');}
- const prior=await sql('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);
- if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
  const addr=await sql('SELECT * FROM addresses WHERE id=$1 AND user_id=$2',[x.address_id,u.id]);
  ensure(addr.rowCount,'Endereco nao encontrado.',404);
  const recipient=recipientSnapshot(addr.rows[0],u.full_name);
+ const saved=(await sql('SELECT cpf FROM youdraw_recipient_documents WHERE address_id=$1 AND recipient_name=$2',[recipient.id,recipient.recipient])).rows[0];
+ const recipientCpf=normalizeRecipientCpf(x.recipient_cpf??saved?.cpf);
+ ensure(recipientCpf,'Informe um CPF válido do destinatário.',400);
+ const prior=await sql('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);
+ if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
  const quote=await quoteCart(x.items,x.coupon,{includeInternal:true,address:recipient});
- let recipientCpf=null;
- if(quote.requires_recipient_cpf){const saved=(await sql('SELECT cpf FROM youdraw_recipient_documents WHERE address_id=$1 AND recipient_name=$2',[recipient.id,recipient.recipient])).rows[0];recipientCpf=normalizeRecipientCpf(x.recipient_cpf??saved?.cpf);ensure(recipientCpf,'Informe um CPF válido do destinatário.',400);}
  ensure((x.expected_pix_total_cents??quote.total_cents)===quote.pix_total_cents,'Desconto Pix alterado. Atualize a cotação.',409);
  ensure(quote.total_cents===x.expected_total_cents,'O valor da compra mudou. Atualize a cotação antes de pagar.',409);
  ensure(quote.items.length&&quote.items.length<=60&&Number.isSafeInteger(quote.shipping_cents)&&quote.shipping_cents>=0,'Itens ou frete invalidos.',409);
@@ -99,7 +102,7 @@ export async function POST(req,{params}){try{
   ensure(v?.supplier_id&&v.status==='active'&&v.supplier_available&&Number.isSafeInteger(v.supplier_cost_cents)&&v.supplier_cost_cents>0,'Fornecedor sem cadastro ou produto indisponivel.',409);
   const g=grouped.get(v.supplier_id)||{supplier_id:v.supplier_id,integration_provider:v.integration_provider,items:[],subtotal:0,cost:0};
   const yd=v.integration_provider==='youdraw',freight=quote._shipping_by_supplier[v.supplier_id];
-  if(yd)ensure(v.source_sku&&v.source_sku===item.source_sku&&freight,'Cotação da YouDraw alterada. Atualize a página.',409);
+  if(yd)ensure(v.source_sku&&v.source_sku===item.source_sku&&freight,'Cotação do frete alterada. Atualize a página.',409);
   g.items.push({...item,cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:yd?null:v.preparation_days||2,delivery_days_min:yd?freight.delivery_days:v.delivery_days_min||5,delivery_days_max:yd?freight.delivery_days:v.delivery_days_max||15});
   g.subtotal+=item.line_cents;g.cost+=v.supplier_cost_cents*item.qty;grouped.set(v.supplier_id,g);
  }
@@ -135,12 +138,12 @@ export async function POST(req,{params}){try{
   const freshRule=await readQuantityRule((q,p)=>c.query(q,p));
   const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
   ensure(quantityPlanSignature(basePlan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
+  await c.query('INSERT INTO youdraw_recipient_documents(address_id,recipient_name,cpf) VALUES($1,$2,$3) ON CONFLICT(address_id) DO UPDATE SET recipient_name=EXCLUDED.recipient_name,cpf=EXCLUDED.cpf,updated_at=now()',[recipient.id,recipient.recipient,recipientCpf]);
   for(const g of list){
    const r=await c.query("INSERT INTO supplier_order_groups(checkout_batch_id,customer_id,recipient_snapshot,items_snapshot,subtotal_cents,discount_cents,coupon_id,coupon_code_snapshot,checkout_expires_at,supplier_id,amount_cents,supplier_amount_cents,marketplace_fee_cents,preparation_days,delivery_days_min,delivery_days_max,shipping_cents,supplier_shipping_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '2 hours',$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id",
     [batch,u.id,JSON.stringify(recipient),JSON.stringify(g.items),g.subtotal,g.discount,quote.coupon?.id||null,quote.coupon?.code||null,g.supplier_id,g.total,g.cost,g.total-g.cost,g.integration_provider==='youdraw'?null:Math.max(...g.items.map(i=>i.preparation_days)),Math.max(...g.items.map(i=>i.delivery_days_min)),Math.max(...g.items.map(i=>i.delivery_days_max)),g.shipping_cents||0,g.supplier_shipping_cents||0]);
    if(g.integration_provider==='youdraw'){const groupId=r.rows[0].id;let payload;try{payload=buildYouDrawOrder({externalReference:'vellor-'+groupId,recipient,cpf:recipientCpf,email:u.email,phone:recipient.phone||u.phone,lines:g.items});}catch{throw new HttpError(400,'Revise o CPF e endereço do destinatário.');}
     await c.query('INSERT INTO youdraw_checkout_payloads(group_id,request_payload) VALUES($1,$2::jsonb)',[groupId,JSON.stringify(payload)]);
-    await c.query('INSERT INTO youdraw_recipient_documents(address_id,recipient_name,cpf) VALUES($1,$2,$3) ON CONFLICT(address_id) DO UPDATE SET recipient_name=EXCLUDED.recipient_name,cpf=EXCLUDED.cpf,updated_at=now()',[recipient.id,recipient.recipient,recipientCpf]);
    }
   }
   return batch;
