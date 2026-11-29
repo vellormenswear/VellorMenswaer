@@ -9,12 +9,12 @@ export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(req){try{
  await requireRole(req,['super_admin']);
  await applyMarketplaceMigrations(()=>db().connect());
- const [groups,checkouts]=await Promise.all([sql(`SELECT g.id,g.supplier_id,g.order_id,g.amount_cents,g.supplier_amount_cents,g.payment_status,g.fulfillment_status,
+ const [groups,checkouts]=await Promise.all([sql(`SELECT g.id,g.supplier_id,g.order_id,g.amount_cents,COALESCE(j.provider_amount_cents,g.supplier_amount_cents) AS supplier_amount_cents,g.payment_status,g.fulfillment_status,j.provider_payment_status,
  s.business_name,o.order_number,g.paid_at,p.transfer_reference,p.recorded_by,p.paid_at AS transferred_at,
  p.pix_key_suffix AS payout_pix_suffix,p.pix_holder_name AS payout_holder_name
  FROM supplier_order_groups g JOIN suppliers s ON s.id=g.supplier_id
  JOIN orders o ON o.id=g.order_id
- LEFT JOIN supplier_manual_payouts p ON p.group_id=g.id
+ LEFT JOIN supplier_manual_payouts p ON p.group_id=g.id LEFT JOIN youdraw_order_jobs j ON j.group_id=g.id
  WHERE g.payment_status='approved' AND EXISTS(SELECT 1 FROM payments pay WHERE pay.order_id=o.id AND pay.provider='infinitepay' AND pay.status='approved') ORDER BY g.paid_at DESC LIMIT 200`),sql("SELECT checkout_batch_id,order_nsu,total_cents,supplier_cents,status,created_at,paid_at FROM infinitepay_checkout_batches ORDER BY created_at DESC LIMIT 40")]);
  return ok({checkouts:checkouts.rows,configured:infinitepayConfigured(process.env),checkout_enabled:process.env.INFINITEPAY_CHECKOUT_ENABLED==='true',
   handle_set:!!process.env.INFINITEPAY_HANDLE,groups:groups.rows});

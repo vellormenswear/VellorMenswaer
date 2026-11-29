@@ -50,7 +50,7 @@ export default function InfinitepayAdmin(){
     <p><b>{g.business_name}</b> · Pedido #{g.order_number}</p>
     <p>Venda: {brl(g.amount_cents)} · Repasse ao fornecedor: <b>{brl(g.supplier_amount_cents)}</b></p>
     <p>Pagamento: {g.payment_status} · Preparação: {g.fulfillment_status}</p>
-    {g.transfer_reference&&<p className="notice ok">Pix registrado: {g.transfer_reference}{g.payout_holder_name?' · '+g.payout_holder_name:''}{g.payout_pix_suffix?' · chave final '+g.payout_pix_suffix:''}</p>}
+    {g.provider_payment_status==='paid'&&<p className="notice ok">Repasse confirmado pela YouDraw.</p>}{g.transfer_reference&&<p className="notice ok">Pix registrado: {g.transfer_reference}{g.payout_holder_name?' · '+g.payout_holder_name:''}{g.payout_pix_suffix?' · chave final '+g.payout_pix_suffix:''}</p>}
     {g.order_id&&<Link className="tiny" href={'/admin?pedido='+encodeURIComponent(g.order_id)}>Abrir pedido</Link>}
    </div>)}</section>}
  </main></Frame>

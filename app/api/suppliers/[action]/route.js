@@ -80,9 +80,9 @@ export async function GET(req,{params}){try{const {action}=await params;const q=
   if(action==='admin-legacy'){const r=await sql(`SELECT v.id AS variant_id,v.sku,v.label,v.price_cents,v.supplier_cost_cents,p.name,p.id AS product_id,p.supplier_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE p.launch_archived_at IS NULL AND (p.supplier_id IS NULL OR v.supplier_cost_cents IS NULL) ORDER BY p.created_at,v.created_at LIMIT 200`);return ok({variants:r.rows})}
   if(action==='admin-finance'){
    const [groups,extras,totals,allAdjustments]=await Promise.all([
-    sql(`SELECT g.id,g.order_id,g.supplier_id,s.business_name,g.amount_cents,g.supplier_amount_cents,g.marketplace_fee_cents,g.mp_fee_cents,g.payment_status,g.fulfillment_status,g.created_at FROM supplier_order_groups g JOIN suppliers s ON s.id=g.supplier_id ORDER BY g.created_at DESC LIMIT 300`),
+    sql(`SELECT g.id,g.order_id,g.supplier_id,s.business_name,g.amount_cents,COALESCE(j.provider_amount_cents,g.supplier_amount_cents) AS supplier_amount_cents,CASE WHEN j.provider_amount_cents IS NOT NULL THEN g.amount_cents-j.provider_amount_cents ELSE g.marketplace_fee_cents END AS marketplace_fee_cents,g.mp_fee_cents,g.payment_status,g.fulfillment_status,g.created_at FROM supplier_order_groups g JOIN suppliers s ON s.id=g.supplier_id LEFT JOIN youdraw_order_jobs j ON j.group_id=g.id ORDER BY g.created_at DESC LIMIT 300`),
     sql('SELECT * FROM finance_adjustments ORDER BY created_at DESC LIMIT 200'),
-    sql("SELECT COALESCE(SUM(amount_cents) FILTER(WHERE payment_status='approved'),0)::bigint AS revenue,COALESCE(SUM(marketplace_fee_cents) FILTER(WHERE payment_status='approved'),0)::bigint AS commissions,COUNT(*) FILTER(WHERE payment_status='approved' AND mp_fee_cents IS NULL)::int AS fees_unreconciled,COALESCE(SUM(amount_cents) FILTER(WHERE payment_status IN ('refund_pending','refund_failed')),0)::bigint AS pending_refund_risk FROM supplier_order_groups"),
+    sql("SELECT COALESCE(SUM(amount_cents) FILTER(WHERE payment_status='approved'),0)::bigint AS revenue,COALESCE(SUM(CASE WHEN j.provider_amount_cents IS NOT NULL THEN g.amount_cents-j.provider_amount_cents ELSE g.marketplace_fee_cents END) FILTER(WHERE g.payment_status='approved'),0)::bigint AS commissions,COUNT(*) FILTER(WHERE payment_status='approved' AND mp_fee_cents IS NULL)::int AS fees_unreconciled,COALESCE(SUM(amount_cents) FILTER(WHERE payment_status IN ('refund_pending','refund_failed')),0)::bigint AS pending_refund_risk FROM supplier_order_groups g LEFT JOIN youdraw_order_jobs j ON j.group_id=g.id"),
     sql("SELECT COALESCE(SUM(amount_cents) FILTER(WHERE kind='expense'),0)::bigint AS expenses,COALESCE(SUM(amount_cents) FILTER(WHERE kind='loss'),0)::bigint AS losses,COALESCE(SUM(amount_cents) FILTER(WHERE kind='recovery'),0)::bigint AS recoveries FROM finance_adjustments")
    ]);return ok({groups:groups.rows,adjustments:extras.rows,totals:totals.rows[0],adjustment_totals:allAdjustments.rows[0],reserve_percent:20})
   }
@@ -154,7 +154,7 @@ export async function POST(req,{params}){try{originGuard(req);const {action}=awa
    }
    if(action==='admin-delivered'){
    ensure(uuid(x.group_id)&&txt(x.proof,500).length>=8,'Informe o comprovante de entrega.',400);
-   const r=await sql(`UPDATE supplier_order_groups SET fulfillment_status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1 AND fulfillment_status='shipped' AND payment_status='approved' RETURNING id`,[x.group_id]);ensure(r.rowCount,'Pedido ainda não está postado ou não pode ser encerrado.',409);
+   const r=await sql(`UPDATE supplier_order_groups SET fulfillment_status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1 AND fulfillment_status='shipped' AND payment_status='approved' AND NOT EXISTS(SELECT 1 FROM suppliers s WHERE s.id=supplier_order_groups.supplier_id AND s.integration_provider='youdraw') RETURNING id`,[x.group_id]);ensure(r.rowCount,'Pedido ainda não está postado ou não pode ser encerrado.',409);
    await audit(u.id,'supplier.order_delivered','supplier_group',x.group_id,null,{proof:txt(x.proof,500)});return ok({updated:true});
   }
   if(action==='admin-price-review'){
