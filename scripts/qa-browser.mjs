@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
+import {packCatalog} from '../lib/catalog-wire.mjs';
 import assert from 'node:assert/strict';
 const req=createRequire(join(process.argv[2],'qa.cjs'));
 const {chromium}=req('playwright-core');
@@ -37,7 +38,7 @@ function fixture(path,url,role,state){
  const user={id:uid,name:'Administrador de homologação',email:'qa@example.com',role,permissions:[]};
  if(path==='auth/me')return {user:role==='guest'?null:user};
  if(path==='catalog/categories')return {hierarchy_ready:true,categories:cats};
- if(path==='catalog')return url.searchParams.has('cursor')?{products:products.slice(48),next_cursor:null}:{products:products.slice(0,48),next_cursor:'qa-next'};
+ if(path==='catalog'){const next=url.searchParams.has('cursor'),page=next?products.slice(48):products.slice(0,48),cursor=next?null:'qa-next';return url.searchParams.get('format')==='compact'?packCatalog(page,cursor):{products:page,next_cursor:cursor};}
  if(path==='store/campaign')return {campaign:null};
  if(path==='store/status')return {orders_open:true};
  if(path==='account/addresses')return {addresses:[address]};
@@ -90,7 +91,7 @@ try{
   await ctx.route('**/*',async r=>{const url=new URL(r.request().url());if(url.hostname==='fonts.googleapis.com'&&url.href.includes('Montserrat')){await r.fulfill({status:200,contentType:'text/css',body:fontCss,headers:{'Access-Control-Allow-Origin':'*'}});return;}if(url.hostname==='fonts.gstatic.com'&&url.pathname.startsWith('/vellor-qa/')){const i=Number(url.pathname.split('/').at(-1).split('.')[0]);await r.fulfill({status:200,contentType:'font/woff2',body:fontFiles[i].bytes,headers:{'Access-Control-Allow-Origin':'*'}});return;}if(url.origin!==origin){await r.abort();return;}if(url.pathname.startsWith('/api/')){const path=url.pathname.slice(5);if(path==='admin/marketing/photo'){await r.fulfill({status:200,contentType:'image/png',body:png});return;}if(/infinitepay\/checkout-create|payout|refund|cancel-order|payment-confirm/.test(path)){await r.abort();throw Error('Financial request forbidden in QA');}if(path==='suppliers/admin-review'){const input=r.request().postDataJSON();state.concurrent++;state.maxConcurrent=Math.max(state.maxConcurrent,state.concurrent);state.approvals.push(input.id);await delay(600);state.queue=state.queue.map(x=>x.id===input.id?{...x,status:'approved'}:x);state.concurrent--;await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'approved'})});return;}if(path==='admin/order')await delay(url.searchParams.get('id')===pid?650:100);await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(path,url,role,state))});return;}if(url.pathname.startsWith('/product-images/qa-')){await r.fulfill({status:200,contentType:'image/png',body:png});return;}await r.continue();});
   const page=await ctx.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>{const error={width,url:page.url(),message:e.message.slice(0,200)};crashes.push(error);console.log('[browser.qa] PAGEERROR '+JSON.stringify(error))});
   try{
-   await page.goto(origin);await page.locator('#grid .card').first().waitFor({timeout:15000});assert.equal(await page.locator('#grid .card').count(),84);
+   await page.goto(origin);await page.locator('#grid .card').first().waitFor({timeout:15000});await page.evaluate(()=>{window.__initialCatalogCard=document.querySelector('#grid .card')});await page.waitForFunction(()=>document.querySelectorAll('#grid .card').length===84);assert.equal(await page.evaluate(()=>window.__initialCatalogCard===document.querySelector('#grid .card')),true);assert.equal(await page.locator('#grid .card').count(),84);assert.ok(await page.locator('#grid .card img[fetchpriority=high]').count()>0);
    await inspect(page,'home',width);
    await page.locator('#filter-toggle').click();await inspect(page,'home-filtros',width);await page.locator('#filter-toggle').click();
    await page.evaluate(()=>scrollTo(0,document.body.scrollHeight/2));assert.ok(await page.evaluate(()=>scrollY)>0);
