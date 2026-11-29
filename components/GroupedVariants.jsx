@@ -27,6 +27,16 @@ function SizePicker({group,root,name,onSize,errors}){
  const add=()=>{if(custom.trim()){onSize(group.label,custom);setCustom('')}};
  return <><span className={styles.availabilityLabel}>{root==='calcados'?'Numerações disponíveis':'Tamanhos disponíveis'}</span><div className={styles.sizes} role="group" aria-label={'Disponibilidade — '+name}>{choices.map(size=>{const row=group.rows.find(v=>v.sizes?.some(s=>combinationKey('',s)===combinationKey('',size))),available=!!row&&isAvailableRow(row);return <button key={size} type="button" className={styles.size} aria-label={name+' '+size+' — '+(available?'Disponível':'Indisponível')} aria-pressed={available} onClick={()=>onSize(group.label,size)}><b>{size}</b><span aria-hidden="true" className={styles.stateMark}>{available?'✓':'×'}</span></button>})}</div><div className={'flexrow '+styles.sizeCustom}><input className="form" aria-label={'Outro tamanho — '+name} placeholder={root==='calcados'?'Outra numeração':'Outro tamanho'} maxLength={root==='calcados'?2:30} value={custom} onChange={e=>setCustom(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add()}}}/><button type="button" className="tiny" onClick={add}>Adicionar {root==='calcados'?'número':'tamanho'}</button></div>{group.rows.map(v=>{const err=errors?.([v],'sizes');return err?<small key={v.key} className={styles.error} data-field={err.name} role="alert">{err.message}</small>:null})}</>;
 }
+function ColorPhoto({group,name,field,label,onUpload,patch,errors,uploading}){
+ const photo=sharedValue(group.rows,field),err=errors?.(group.rows,field);
+ return <div className={styles.photo}>
+ <label className={styles.upload} data-field={err?.name}>{photo.value?<img src={photo.value} alt={field==='image_url'?'Foto — '+name:'Verso — '+name}/>:<><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M16 7h4m-2-2v4"/></svg><strong>{label}</strong></>}<input type="file" aria-label={field==='image_url'?'Adicionar foto — '+name:'Adicionar verso — '+name} accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={e=>{const file=e.target.files?.[0];if(file)onUpload(group.rows,file,field);e.target.value=''}}/></label>
+ <small className="small">{label}</small>
+ {photo.value&&<button type="button" className="tiny" disabled={uploading} onClick={()=>patch(group.rows,{[field]:''})}>{field==='image_url'?'Remover foto':'Remover verso'}</button>}
+ {photo.mixed&&<small className="small">Fotos anteriores diferentes serão mantidas até substituir a foto desta cor.</small>}
+ {err&&<small role="alert" className={styles.error}>{err.message}</small>}
+ </div>;
+}
 export default function GroupedVariants({rows,fields,onPatch,onUpload,onRemove,canRemove,renderDetails,errors,uploading,admin=false,watch=false,root,onSize}){
  const [mode,setMode]=useState(()=>initialPriceMode(rows,fields.map(f=>f.key)));
  const groups=colorGroups(rows);
@@ -37,17 +47,11 @@ export default function GroupedVariants({rows,fields,onPatch,onUpload,onRemove,c
   {mode==='unique'&&<GroupPrices rows={rows} fields={fields} onChange={patch} scope="Todas as variações" margin={admin} errors={errors}/>}
   <div className={styles.groups}>
   {groups.map(group=>{
-   const single=watch||isGenericVariation(group.label)&&!['calcados','vestuario'].includes(root),photo=sharedValue(group.rows,'image_url'),name=group.label||'Variação única';
-   const photoErr=errors?.(group.rows,'image_url');
+   const single=watch||isGenericVariation(group.label)&&!['calcados','vestuario'].includes(root),name=group.label||'Variação única';
    return <section className={styles.color} key={group.key} data-color-group={name}>
     <ColorHeading label={group.label} count={group.rows.filter(v=>!v.draft).length}/>
-    <div className={styles.content}>
-     <div className={styles.photo}>
-      <label className={styles.upload} data-field={photoErr?.name}>{photo.value?<img src={photo.value} alt={'Foto — '+name}/>:<><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6M16 7h4m-2-2v4"/></svg><strong>Foto — {name}</strong></>}<input type="file" aria-label={'Adicionar foto — '+name} accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={e=>{const file=e.target.files?.[0];if(file)onUpload(group.rows,file);e.target.value=''}}/></label>
-      {photo.value&&<button type="button" className="tiny" disabled={uploading} onClick={()=>patch(group.rows,{image_url:''})}>Remover foto</button>}
-      {photo.mixed&&<small className="small">Fotos anteriores diferentes serão mantidas até substituir a foto desta cor.</small>}
-      {photoErr&&<small role="alert" className={styles.error}>{photoErr.message}</small>}
-     </div>
+    <div className={styles.content+' '+styles.twoSidedContent}>
+     <div className={styles.photoPair}><ColorPhoto group={group} name={name} field="image_url" label="Frente" onUpload={onUpload} patch={patch} errors={errors} uploading={uploading}/><ColorPhoto group={group} name={name} field="back_image_url" label="Verso (opcional)" onUpload={onUpload} patch={patch} errors={errors} uploading={uploading}/></div>
      <div className={styles.controls}>
      {mode==='color'&&<GroupPrices rows={group.rows} fields={fields} onChange={patch} scope={name} margin={admin} errors={errors}/>}
      {!single&&onSize&&<SizePicker group={group} root={root} name={name} onSize={onSize} errors={errors}/>}

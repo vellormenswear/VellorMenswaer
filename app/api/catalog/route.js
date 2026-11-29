@@ -1,3 +1,4 @@
+import {backPhotoSelect} from '@/lib/variant-back-photo.mjs';
 import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,CAMPAIGN_DISCOUNT,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan} from '@/lib/campaign-pricing.mjs';
 import {catalogDepartment} from '@/lib/departments.mjs';
 import {sql} from '@/lib/db';import {ok,fail,HttpError} from '@/lib/http';
@@ -16,7 +17,7 @@ export async function GET(req){try{
  ), selected_models AS (
   SELECT id,sort_at FROM eligible_models ORDER BY sort_at,id LIMIT $4
  )
- SELECT v.sku,p.name,p.slug,p.description,p.department,c.name AS category,c.slug AS category_slug,root.slug AS parent_slug,root.name AS parent_category,v.label AS variant,(${CAMPAIGN_PRICE}) / 100.0 AS price_brl,(${CAMPAIGN_PIX_PRICE}) AS _pix_cents,(${CAMPAIGN_PRICE}) AS _unit_cents,v.supplier_cost_cents AS _cost_cents,v.price_cents / 100.0 AS regular_price_brl,${CAMPAIGN_DISCOUNT} AS promotion_discount_cents,CASE WHEN v.original_price_cents IS NULL THEN null ELSE v.original_price_cents/100.0 END AS base_price_brl,v.sizes,v.preparation_days,v.delivery_days_min,v.delivery_days_max,${CATALOG_IMAGE} AS image_url,cover.url AS model_cover_url,p.shipping,
+ SELECT v.sku,p.name,p.slug,p.description,p.department,c.name AS category,c.slug AS category_slug,root.slug AS parent_slug,root.name AS parent_category,v.label AS variant,(${CAMPAIGN_PRICE}) / 100.0 AS price_brl,(${CAMPAIGN_PIX_PRICE}) AS _pix_cents,(${CAMPAIGN_PRICE}) AS _unit_cents,v.supplier_cost_cents AS _cost_cents,v.price_cents / 100.0 AS regular_price_brl,${CAMPAIGN_DISCOUNT} AS promotion_discount_cents,CASE WHEN v.original_price_cents IS NULL THEN null ELSE v.original_price_cents/100.0 END AS base_price_brl,v.sizes,v.preparation_days,v.delivery_days_min,v.delivery_days_max,${CATALOG_IMAGE} AS image_url,cover.url AS model_cover_url,${backPhotoSelect} AS back_image_url,p.shipping,
   p.id AS _model_id,to_char(page.sort_at AT TIME ZONE 'UTC','${CATALOG_CURSOR_TIME}') AS _cursor_time,
   (SELECT count(*)>$4 FROM eligible_models) AS _has_more
  ${CATALOG_FROM}
