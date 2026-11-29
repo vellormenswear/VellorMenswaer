@@ -4,7 +4,10 @@ import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const req=createRequire(join(process.argv[2],'qa.cjs'));
-const {chromium}=req('playwright-core'),binary=req('@sparticuz/chromium');
+const {chromium}=req('playwright-core');
+// The Vercel build uses AL2023; explicitly select the bundled compatible libraries.
+process.env.AWS_EXECUTION_ENV='AWS_Lambda_nodejs20.x';
+const binary=req('@sparticuz/chromium');
 const origin='http://127.0.0.1:4173';
 const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','4173'],{stdio:['ignore','inherit','inherit'],env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1'}});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -79,7 +82,7 @@ try{
    await inspect(page,'home',width);
    await page.evaluate(()=>scrollTo(0,document.body.scrollHeight/2));assert.ok(await page.evaluate(()=>scrollY)>0);
    assert.equal(await page.locator('#grid').evaluate(el=>getComputedStyle(el).overflowY),'visible');
-   await page.locator('#grid .card .card-action').nth(1).click();await page.locator('#product-modal[open]').waitFor();await inspect(page,'produto',width);
+   await page.locator('#grid .card-action[data-product-slug="qa-produto-1"]').click();await page.locator('#product-modal[open]').waitFor();await inspect(page,'produto',width);
    await page.locator('#modal-size').selectOption('M');await page.locator('[data-vellor-action="add"]').click();await page.locator('#cart-page:not([hidden])').waitFor();await inspect(page,'carrinho',width);
    role='customer';await page.goto(origin+'/finalizar');await page.locator('#recipient-cpf').waitFor();await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.waitForTimeout(600);await inspect(page,'checkout',width);
    await page.goto(origin+'/conta');await page.getByRole('heading',{name:'Minha conta',exact:true}).waitFor();await page.waitForTimeout(250);await inspect(page,'minha-conta',width);
