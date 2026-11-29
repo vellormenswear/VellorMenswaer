@@ -7,7 +7,7 @@ import styles from './GroupedVariants.module.css';
 const brl=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function GroupedReview({variants,prices,onPrices}){
  const [mode,setMode]=useState('unique');
- const rows=variants.map(v=>({...v,key:v.sku,reviewPrice:prices[v.sku]??''}));
+ const rows=variants.map(v=>({...v,key:v.sku,reviewPrice:prices[v.sku]??(Number.isInteger(v.price_cents)?(v.price_cents/100).toFixed(2):'')}));
  const fields=[{key:'reviewPrice',label:'Preço VELLOR (R$)'}];
  const update=(list,patch)=>onPrices(Object.fromEntries(list.map(v=>[v.sku,patch.reviewPrice])));
  return <div className={styles.panel}><PriceMode mode={mode} onChange={setMode}/>

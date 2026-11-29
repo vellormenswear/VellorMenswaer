@@ -14,10 +14,11 @@ try{
  assert.equal(marker.rowCount,1,'QA marker absent; no writes');
  // All writes occur in temporary tables isolated to this single connection. No application records are touched.
  await db.query("CREATE TEMP TABLE suppliers(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid UNIQUE NOT NULL,document_number text NOT NULL,business_name text NOT NULL,default_stock_mode text NOT NULL)");
- await db.query("CREATE TEMP TABLE supplier_submissions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),supplier_id uuid NOT NULL REFERENCES suppliers(id),name text NOT NULL,description text NOT NULL,category_id uuid,department text NOT NULL,status text NOT NULL,variants jsonb NOT NULL,revision int NOT NULL DEFAULT 1,updated_at timestamptz DEFAULT now())");
+ await db.query("CREATE TEMP TABLE supplier_submissions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),supplier_id uuid NOT NULL REFERENCES suppliers(id),product_id uuid,name text NOT NULL,description text NOT NULL,category_id uuid,department text NOT NULL,status text NOT NULL,variants jsonb NOT NULL,revision int NOT NULL DEFAULT 1,updated_at timestamptz DEFAULT now())");
  // Apply actual migration against temp tables only, replacing new table creation with temp table creation.
  const migration=(await readFile(new URL('../db/029_youdraw_catalog.sql',import.meta.url),'utf8')).replaceAll('CREATE TABLE IF NOT EXISTS youdraw_catalog_','CREATE TEMP TABLE IF NOT EXISTS youdraw_catalog_');
  await db.query(migration);
+ await db.query('CREATE TEMP TABLE product_variants(id uuid PRIMARY KEY,supplier_available boolean NOT NULL DEFAULT false,updated_at timestamptz DEFAULT now());CREATE TEMP TABLE youdraw_variant_refs(variant_id uuid,external_product_id text)');
  const connect=async()=>({query:(...a)=>db.query(...a),release:()=>{}});
  const raw={id:'p-Original',name:'QA camiseta',description:'Teste',external_reference:'ref-original',status:'Ativo',images:[],variants:[{id:'v-Case',sku:'yd-MIXED',color:{name:'Preto'},size:'M',production_cost:{amount_cents:3063,currency:'BRL'},images:['https://example.com/front.jpg','https://example.com/back.jpg']}]};
  const detail={...raw};let other=false;
