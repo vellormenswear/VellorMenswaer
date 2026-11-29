@@ -14,7 +14,7 @@ try{
  assert.equal(marker.length,1,'Exclusive QA marker required before any writes');
  await c.query('BEGIN');began=true;
  await c.query("SET LOCAL statement_timeout='25000ms'");
- for(const file of ['028_youdraw_event_inbox.sql','029_youdraw_catalog.sql','030_youdraw_fulfillment.sql','031_youdraw_checkout.sql','032_youdraw_attempts.sql','033_youdraw_review_and_expiry.sql']){
+ for(const file of ['028_youdraw_event_inbox.sql','029_youdraw_catalog.sql','030_youdraw_fulfillment.sql','031_youdraw_checkout.sql','032_youdraw_attempts.sql','033_youdraw_review_and_expiry.sql','034_youdraw_leases.sql']){
   if(!(await c.query('SELECT 1 FROM schema_migrations WHERE version=$1',[file])).rowCount)await c.query(await readFile(new URL('../db/'+file,import.meta.url),'utf8'));
  }
  const {reviewYouDrawListing}=await import('../lib/youdraw-review.js');
