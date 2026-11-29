@@ -1,7 +1,7 @@
 // One explicit, isolated smoke test using synthetic documentation and the user's confirmed free tier.
 import assert from 'node:assert/strict';
 import {freeGeminiConfig,suggestWithFreeGemini} from '../lib/supplier-adapter-gemini.mjs';
-if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='vellor-qa-browser-gemini-marketing-20261129')process.exit(0);
+if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='vellor-qa-browser-gemini-schema-20261129')process.exit(0);
 const limits=freeGeminiConfig();assert.ok(limits,'Free Gemini configuration unavailable');
 assert.deepEqual({rpm:limits.rpm,rpd:limits.rpd,tpm:limits.tpm},{rpm:15,rpd:500,tpm:250000});
 const summary={base_urls:['https://api.example.com/'],endpoints:[{path:'/items',authentication:[{auth:'bearer'}],parameters:[],arrays:[{path:'data',items:[{path:'product_ref',type:'string'},{path:'title',type:'string'},{path:'options',type:'array',items:[{path:'variant_ref',type:'string'},{path:'sku',type:'string'},{path:'color',type:'string'},{path:'size',type:'string'},{path:'cost_cents',type:'integer'},{path:'stock',type:'integer'},{path:'image_url',type:'string'},{path:'preparation_days',type:'integer'},{path:'delivery_days_min',type:'integer'},{path:'delivery_days_max',type:'integer'}]}]}]}]};
