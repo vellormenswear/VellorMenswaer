@@ -5,13 +5,14 @@ import {suggestCategory} from '@/lib/category-suggestion.mjs';
 import groupedStyles from './GroupedVariants.module.css';
 import {variantAvailable} from '@/lib/stock-availability.mjs';
 import {parseRetailPriceCents} from '@/lib/marketplace-rules.mjs';
-import {createReviewGate} from '@/lib/review-gate.mjs';
+import {createReviewGate,createReviewQueue} from '@/lib/review-gate.mjs';
 const brl=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const call=async(method,path,data)=>{const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Falha na operação');return j};
+const call=async(method,path,data)=>{const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(Error(j?.error||'Falha na comunicação com o servidor.'),{status:r.status});return j};
 export default function PendingProducts({onChanged,refreshToken}){
  const [data,setData]=useState(null),[legacy,setLegacy]=useState(null),[changes,setChanges]=useState([]),[msg,setMsg]=useState(''),[prices,setPrices]=useState({}),[slugs,setSlugs]=useState({}),[supplierId,setSupplierId]=useState(''),[legacyCost,setLegacyCost]=useState({}),[busy,setBusy]=useState(false),[reviewNotice,setReviewNotice]=useState({}),[loading,setLoading]=useState(true);
- const request=useRef(0),lock=useRef(false),syncLock=useRef(false),reviews=useRef(null),mounted=useRef(false);
+ const request=useRef(0),lock=useRef(false),syncLock=useRef(false),reviews=useRef(null),dispatch=useRef(null),mounted=useRef(false);
  if(!reviews.current)reviews.current=createReviewGate();
+ if(!dispatch.current)dispatch.current=createReviewQueue();
  const [importing,setImporting]=useState(false),[classification,setClassification]=useState({});
  async function load(){
   if(reviews.current.activeCount)return false;
@@ -66,7 +67,14 @@ export default function PendingProducts({onChanged,refreshToken}){
     if(s.integration_provider==='youdraw'){payload.category_id=categoryFor(s);payload.department=classification[s.id]?.department||s.department||'';}
     payload.prices=Object.fromEntries(s.variants.map(v=>[v.sku,parseRetailPriceCents(prices[s.id+':'+s.revision]?.[v.sku]??(Number.isInteger(v.price_cents)?(v.price_cents/100).toFixed(2):''))]));
    }
-   const reviewed=await call('POST','suppliers/admin-review',payload);
+   const reviewed=await dispatch.current(async()=>{
+    try{return await call('POST','suppliers/admin-review',payload)}catch(error){
+     if(error.status&&error.status>=400&&error.status<500)throw error;
+     // Transport errors are ambiguous: inspect the committed revision, never blindly repeat the write.
+     try{const result=await call('GET','suppliers/admin-review-status?'+new URLSearchParams({id:payload.id,revision:String(payload.revision),decision:payload.decision}));if(result.confirmed)return result;}catch{}
+     throw Error('Não foi possível confirmar a análise. Confira o estado do anúncio antes de tentar novamente.');
+    }
+   });
    const noPhoto=s.variants.some(v=>!String(v.image_url||'').trim());
    const soldOut=s.variants.every(v=>!variantAvailable(v));
    const text=decision==='rejected'?(reviewed.new_variants_rejected?'Novas variações rejeitadas. Anúncio anterior preservado.':'Anúncio rejeitado.'):

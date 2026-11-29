@@ -56,7 +56,13 @@ async function currentSupplier(req){const u=await requireUser(req);ensure(u.role
 const activeSupplier=async(id)=>{const r=await sql("SELECT id FROM suppliers WHERE id=$1 AND status='active' AND integration_provider IS NULL",[id]);ensure(r.rowCount,'Fornecedor indisponível.',409)};
 export async function GET(req,{params}){try{const {action}=await params;const q=new URL(req.url).searchParams;
  if(action==='invite-check'){const token=txt(q.get('token'),200);const r=await sql('SELECT email,expires_at FROM supplier_invites WHERE token_hash=$1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at>now()',[sha256(token)]);ensure(r.rowCount,'Convite inválido, vencido ou utilizado.',404);return ok({invite:r.rows[0]})}
- if(action.startsWith('admin-')){await requireRole(req,adminRoles);
+ if(action.startsWith('admin-')){const admin=await requireRole(req,adminRoles);
+  if(action==='admin-review-status'){
+   const id=q.get('id'),revision=Number(q.get('revision')),decision=q.get('decision');ensure(uuid(id)&&Number.isSafeInteger(revision)&&revision>0&&['approved','rejected'].includes(decision),'Revisão inválida.');
+   const allowed=decision==='rejected'?['rejected','reject_new_variants']:['approved'];
+   const result=(await sql("SELECT after_data->>'decision' AS decision,after_data->>'productId' AS product_id FROM audit_logs WHERE actor_id=$1 AND action='supplier.review' AND resource_type='supplier_submission' AND resource_id=$2 AND after_data->>'revision'=$3 AND after_data->>'decision'=ANY($4::text[]) ORDER BY id DESC LIMIT 1",[admin.id,id,String(revision),allowed])).rows[0];
+   return ok({confirmed:!!result,...(result?{productId:result.product_id,new_variants_rejected:result.decision==='reject_new_variants'}:{})});
+  }
   if(action==='admin-list'){
    const view=q.get('view'),registryOnly=view==='registry',pendingOnly=view==='pending';
    const [suppliers,invites,queue,categories,unlinked]=await Promise.all([
