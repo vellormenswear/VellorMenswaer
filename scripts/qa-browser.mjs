@@ -2,6 +2,8 @@
 import {createRequire} from 'node:module';
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
+import {readFile} from 'node:fs/promises';
+import sharp from 'sharp';
 import assert from 'node:assert/strict';
 const req=createRequire(join(process.argv[2],'qa.cjs'));
 const {chromium}=req('playwright-core');
@@ -10,6 +12,10 @@ process.env.AWS_EXECUTION_ENV='AWS_Lambda_nodejs20.x';
 const binary=req('@sparticuz/chromium');
 const origin='http://127.0.0.1:4173';
 const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','4173'],{stdio:['ignore','inherit','inherit'],env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1'}});
+const png=await sharp({create:{width:200,height:300,channels:4,background:{r:213,g:19,b:57,alpha:1}}}).png().toBuffer();
+const fontDir=join(process.argv[2],'node_modules','@fontsource');
+const draftFaces=[...[[600,'normal'],[700,'normal'],[800,'normal'],[900,'normal'],[700,'italic'],[900,'italic']].map(([weight,style])=>({family:'Montserrat',weight,style,path:'montserrat/files/montserrat-latin-'+weight+'-'+style+'.woff2'})),{family:'Road Rage',weight:400,style:'normal',path:'road-rage/files/road-rage-latin-400-normal.woff2'}];
+const fontFiles=await Promise.all(draftFaces.map(async f=>({...f,bytes:await readFile(join(fontDir,f.path))})));const fontCss=fontFiles.map((f,i)=>'@font-face{font-family:"'+f.family+'";font-style:'+f.style+';font-weight:'+f.weight+';src:url("https://fonts.gstatic.com/vellor-qa/'+i+'.woff2") format("woff2");}').join('');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const uid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222',sid='33333333-3333-4333-8333-333333333333',cid='44444444-4444-4444-8444-444444444444';
 const long='Camiseta oversized premium com estampa exclusiva frente e costas VellorWear — edição de teste responsivo';
@@ -44,6 +50,7 @@ function fixture(path,url,role,state){
  if(path==='admin/order')return {order:{...(url.searchParams.get('id')===order2.id?order2:order),recipient_snapshot:address,subtotal_cents:7990},items:[{id:uid,product_name_snapshot:long,variant_snapshot:'Preto',size_snapshot:'M',quantity:1,line_total_cents:7990,sku_snapshot:'QA-0'}],payments:[],payouts:[],supplier_groups:[],history:[]};
  if(path==='admin/campaigns')return {campaigns:[],reminders:[],products:[{id:pid,name:long,skus:['QA-0'],department:'masculino'}],quantity_discount:{enabled:false,min_qty:2,bps:0,scope:'store',product_ids:[]}};
  if(path==='admin/support')return {ready:true,threads:[]};
+ if(path==='admin/marketing')return {products:[{id:pid,name:long,description:desc,category:'Vestuário',department:'masculino',variants:[{id:uid,sku:'QA-0',label:'Preto',sizes:['M'],price_cents:6000,regular_price_cents:8000,promotion_discount_cents:2000,photos:[{url:'/product-images/qa-original.png',kinds:['front']},{url:'/product-images/qa-back.png',kinds:['back']}]}]}],campaign:{theme:'natal',name:'Natal'}};
  if(path==='admin/products')return {products:[product],variants:[v],images:[{product_id:pid,variant_id:uid,url:v.back_image_url,alt:'VELLOR:VERSO'}],categories:cats,suppliers:[supplier]};
  if(path==='admin/categories')return {categories:cats};
  if(path==='suppliers/admin-list')return {suppliers:[supplier],categories:cats,invites:[],queue:state.queue,unlinked_variants:[]};
@@ -80,7 +87,7 @@ try{
  for(const width of widths){
   browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});let role='guest';const state={queue:structuredClone(pending),approvals:[],concurrent:0,maxConcurrent:0};
-  await ctx.route('**/*',async r=>{const url=new URL(r.request().url());if(url.origin!==origin){await r.abort();return;}if(url.pathname.startsWith('/api/')){const path=url.pathname.slice(5);if(/infinitepay\/checkout-create|payout|refund|cancel-order|payment-confirm/.test(path)){await r.abort();throw Error('Financial request forbidden in QA');}if(path==='suppliers/admin-review'){const input=r.request().postDataJSON();state.concurrent++;state.maxConcurrent=Math.max(state.maxConcurrent,state.concurrent);state.approvals.push(input.id);await delay(600);state.queue=state.queue.map(x=>x.id===input.id?{...x,status:'approved'}:x);state.concurrent--;await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'approved'})});return;}if(path==='admin/order')await delay(url.searchParams.get('id')===pid?650:100);await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(path,url,role,state))});return;}await r.continue();});
+  await ctx.route('**/*',async r=>{const url=new URL(r.request().url());if(url.hostname==='fonts.googleapis.com'&&url.href.includes('Montserrat')){await r.fulfill({status:200,contentType:'text/css',body:fontCss,headers:{'Access-Control-Allow-Origin':'*'}});return;}if(url.hostname==='fonts.gstatic.com'&&url.pathname.startsWith('/vellor-qa/')){const i=Number(url.pathname.split('/').at(-1).split('.')[0]);await r.fulfill({status:200,contentType:'font/woff2',body:fontFiles[i].bytes,headers:{'Access-Control-Allow-Origin':'*'}});return;}if(url.origin!==origin){await r.abort();return;}if(url.pathname.startsWith('/api/')){const path=url.pathname.slice(5);if(path==='admin/marketing/photo'){await r.fulfill({status:200,contentType:'image/png',body:png});return;}if(/infinitepay\/checkout-create|payout|refund|cancel-order|payment-confirm/.test(path)){await r.abort();throw Error('Financial request forbidden in QA');}if(path==='suppliers/admin-review'){const input=r.request().postDataJSON();state.concurrent++;state.maxConcurrent=Math.max(state.maxConcurrent,state.concurrent);state.approvals.push(input.id);await delay(600);state.queue=state.queue.map(x=>x.id===input.id?{...x,status:'approved'}:x);state.concurrent--;await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:'approved'})});return;}if(path==='admin/order')await delay(url.searchParams.get('id')===pid?650:100);await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(path,url,role,state))});return;}if(url.pathname.startsWith('/product-images/qa-')){await r.fulfill({status:200,contentType:'image/png',body:png});return;}await r.continue();});
   const page=await ctx.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>{const error={width,url:page.url(),message:e.message.slice(0,200)};crashes.push(error);console.log('[browser.qa] PAGEERROR '+JSON.stringify(error))});
   try{
    await page.goto(origin);await page.locator('#grid .card').first().waitFor({timeout:15000});assert.equal(await page.locator('#grid .card').count(),84);
@@ -97,6 +104,12 @@ try{
    role='admin';await page.goto(origin+'/admin');await page.getByRole('heading',{name:'Visão geral',exact:true}).waitFor();await page.waitForTimeout(300);await page.locator('.sidebar button').filter({hasText:'Produtos'}).waitFor();await inspect(page,'adm-dashboard',width);
    await page.locator('.sidebar button').filter({hasText:'Produtos'}).click();await page.getByRole('button',{name:'Novo produto'}).waitFor();await page.waitForTimeout(250);await inspect(page,'adm-produtos',width);
    await page.getByRole('button',{name:'Novo produto'}).click();await page.locator('legend').filter({hasText:'Imagem de destaque na vitrine'}).waitFor();await inspect(page,'adm-cadastro',width);
+   await page.getByRole('button',{name:'Marketing',exact:true}).click();await page.locator('#marketing-product').selectOption(pid);await page.getByRole('button',{name:'Costas',exact:true}).click();await page.getByRole('button',{name:'Adicionar produto'}).click();await page.getByRole('button',{name:'Frente',exact:true}).click();await page.getByRole('button',{name:'Adicionar produto'}).click();await page.getByRole('button',{name:'Adicionar produto'}).click();
+   await page.locator('#marketing-title').fill('CAMISETAS');await page.locator('#marketing-subtitle').fill('OVERSIZED');await page.locator('#marketing-freight').fill('Informação de frete de teste');await page.locator('#marketing-delivery').fill('Entrega de teste');await page.locator('#marketing-benefit-0').fill('Benefício de teste');await page.locator('#marketing-theme').selectOption('standard');await page.getByRole('button',{name:'Pré-visualizar'}).click();await page.getByRole('img',{name:'Arte publicitária em homologação'}).waitFor({timeout:18000});await page.getByRole('img',{name:'Arte publicitária em homologação'}).evaluate(img=>img.decode());await inspect(page,'adm-marketing',width);
+   const preview=page.getByRole('img',{name:'Arte publicitária em homologação'});assert.equal(await preview.evaluate(img=>img.naturalWidth),2496);assert.equal(await preview.evaluate(img=>img.naturalHeight),2496);
+   if([390,1440].includes(width)){const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Exportar PNG'}).click()]);assert.equal(download.suggestedFilename(),'vellorwear-marketing.png');const file=await download.path();const actual=await readFile(file);const expected=Buffer.from((await preview.getAttribute('src')).split(',')[1],'base64');assert.deepEqual(actual,expected);}
+   await page.locator('#marketing-theme').selectOption('natal');await page.getByRole('button',{name:'Pré-visualizar'}).click();await preview.waitFor({timeout:18000});await preview.evaluate(img=>img.decode());assert.equal(await preview.evaluate(img=>img.naturalWidth),2496);
+
    await page.getByRole('button',{name:'Pendentes',exact:true}).click();await page.getByRole('button',{name:'IMPORTAR PRODUTOS'}).waitFor();await inspect(page,'adm-pendentes',width);
    if([390,1440].includes(width)){
     const buttons=page.getByRole('button',{name:'APROVAR E PUBLICAR',exact:true});assert.equal(await buttons.count(),2);await buttons.first().click();assert.equal(await buttons.count(),1);assert.equal(await buttons.first().isEnabled(),true);await buttons.first().click();await page.getByText('Nenhum anúncio aguardando.',{exact:true}).waitFor();assert.deepEqual(state.approvals,[pid,order2.id]);assert.equal(state.maxConcurrent,1);stress.push({width,test:'concurrent approvals queued without blocking other listing'});
@@ -112,5 +125,5 @@ try{
   finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null}
  }
  console.log('[browser.qa] SUMMARY '+JSON.stringify({screens:results.length,widths,issues:issues.length,pageErrors:crashes.length,stress,examples:issues.slice(0,25),crashes:crashes.slice(0,10)}));
- if(issues.length||crashes.length||results.length!==widths.length*18||stress.length!==8)process.exitCode=1;
+ if(issues.length||crashes.length||results.length!==widths.length*19||stress.length!==8)process.exitCode=1;
 }finally{await browser?.close();server.kill('SIGTERM')}

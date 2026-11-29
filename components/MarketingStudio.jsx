@@ -24,8 +24,8 @@ export default function MarketingStudio({refreshToken=0}){
    const r=await fetch('/api/admin/marketing',{cache:'no-store'}),fresh=await r.json();if(!r.ok)throw Error(fresh.error);
    const items=resolveMarketingSelection(fresh.products,selection),season=marketingTheme(fresh.campaign,theme);
    // Exact typefaces are pending approval; this candidate preview never claims they are original.
-   await Promise.all([document.fonts.load('italic 900 40px "Montserrat"'),document.fonts.load('400 40px "Road Rage"'),document.fonts.load('600 24px "Montserrat"')]);
-   if(!document.fonts.check('italic 900 40px "Montserrat"')||!document.fonts.check('400 40px "Road Rage"'))throw Error('Fontes da proposta indisponíveis.');
+   const loaded=await Promise.all([document.fonts.load('italic 900 40px "Montserrat"'),document.fonts.load('400 40px "Road Rage"'),document.fonts.load('600 24px "Montserrat"'),document.fonts.load('900 40px "Montserrat"'),document.fonts.load('800 40px "Montserrat"'),document.fonts.load('italic 700 40px "Montserrat"')]);
+   if(loaded.some(f=>!f.length||f.some(face=>face.status!=='loaded')))throw Error('Fontes da proposta indisponíveis.');
    const [logo,images,ornaments]=await Promise.all([loadImage('/logo-vellor-wear.svg'),Promise.all(selection.map(s=>loadImage(photoUrl(s)))),season?Promise.all([loadImage('/campaign-'+season.ornament+'.svg'),loadImage('/campaign-'+season.ornament+'-right.svg')]):[]]);
    if(token!==seq.current)return;
    const out=document.createElement('canvas');paintMarketingPoster(out,{items,images,logo,ornaments,campaign:fresh.campaign,themeOverride:theme,fields,fonts:DRAFT_FONTS});
