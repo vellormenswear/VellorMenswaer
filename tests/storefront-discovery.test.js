@@ -112,14 +112,14 @@ test('menu hover textual tem toque, teclado, links próprios e nenhuma foto de c
  assert.ok(css.includes('.vellor-mega-menu[hidden]')&&css.includes('@media(max-width:760px)'));
 });
 
-test('destaques sorteiam no máximo dois modelos distintos por categoria e não limitam o catálogo',()=>{
+test('destaques sorteiam todos os modelos distintos de cada categoria sem limitar o catálogo',()=>{
  const start=js.indexOf('function selectFeatured('),end=js.indexOf('function isFeaturedView()',start);
  const select=new Function(js.slice(start,end)+';return selectFeatured')();
  const roots=['vestuario','relogios','calcados','acessorios'];
  const rows=roots.flatMap(root=>Array.from({length:5},(_,i)=>({root,slug:root+i,rank:5-i})));
  const chosen=select(rows,roots,p=>p.root,p=>p.rank);
- assert.equal(chosen.length,8);assert.equal(new Set(chosen.map(p=>p.slug)).size,8);
- for(const root of roots){assert.equal(chosen.filter(p=>p.root===root).length,2);assert.ok(chosen.some(p=>p.slug===root+'4'));assert.ok(chosen.some(p=>p.slug===root+'3'));}
+ assert.equal(chosen.length,20);assert.equal(new Set(chosen.map(p=>p.slug)).size,20);
+ for(const root of roots){assert.equal(chosen.filter(p=>p.root===root).length,5);assert.ok(chosen.some(p=>p.slug===root+'4'));assert.ok(chosen.some(p=>p.slug===root+'3'));}
  assert.equal(select(rows.filter(p=>p.slug==='vestuario0'),roots,p=>p.root,p=>p.rank).length,1);
  assert.ok(js.includes('Math.random()')&&js.includes('):allItems;'));
  assert.ok(js.includes("!pageParent&&!fullCatalog")&&js.includes("routeSlug==='produtos'"));
