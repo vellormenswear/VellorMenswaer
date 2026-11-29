@@ -60,10 +60,10 @@ export default function PendingProducts({onChanged,refreshToken}){
     if(s.integration_provider==='youdraw'){payload.category_id=classification[s.id]?.category_id||s.category_id||'';payload.department=classification[s.id]?.department||s.department||'';}
     payload.prices=Object.fromEntries(s.variants.map(v=>[v.sku,parseRetailPriceCents(prices[s.id+':'+s.revision]?.[v.sku]??(Number.isInteger(v.price_cents)?(v.price_cents/100).toFixed(2):''))]));
    }
-   await call('POST','suppliers/admin-review',payload);
+   const reviewed=await call('POST','suppliers/admin-review',payload);
    const noPhoto=s.variants.some(v=>!String(v.image_url||'').trim());
    const soldOut=s.variants.every(v=>!variantAvailable(v));
-   const text=decision==='rejected'?'Anúncio rejeitado.':
+   const text=decision==='rejected'?(reviewed.new_variants_rejected?'Novas variações rejeitadas. Anúncio anterior preservado.':'Anúncio rejeitado.'):
     'Anúncio aprovado e publicado.'+(noPhoto?' Foi aplicada a imagem provisória.':'')+
     (soldOut?' Todas as variações estão indisponíveis e não aparecerão na vitrine até a disponibilidade ser confirmada.':'');
    setReviewNotice(prev=>({...prev,[s.id]:{status:'success',text}}));
