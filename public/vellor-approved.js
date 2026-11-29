@@ -190,12 +190,27 @@ function modelsSorted(){
  return entries;
 }
 function selectFeatured(items,roots,rootOf,rank){
- // The homepage includes every available model from both departments.
- const selected=[...new Map(items.map(p=>[p.slug,p])).values()];
- return selected.sort((a,b)=>rank(a)-rank(b));
+ // Give each available product type one slot per round; never truncate the catalog.
+ const groups=new Map(),selected=[];
+ for(const p of new Map(items.map(p=>[p.slug,p])).values()){
+  const key=rootOf(p)||'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(p);
+ }
+ for(const group of groups.values())group.sort((a,b)=>rank(a)-rank(b));
+ let previousDepartment=null;
+ while(groups.size){
+  const remaining=new Set(groups.keys());
+  while(remaining.size){
+   const candidates=[...remaining].map(key=>{const group=groups.get(key),alternate=previousDepartment?group.findIndex(p=>p.department&&p.department!==previousDepartment):-1;return {key,index:alternate<0?0:alternate,alternate:alternate>=0,group};});
+   const preferred=candidates.some(c=>c.alternate)?candidates.filter(c=>c.alternate):candidates;
+   preferred.sort((a,b)=>rank(a.group[a.index])-rank(b.group[b.index]));
+   const {key,index,group}=preferred[0],p=group.splice(index,1)[0];selected.push(p);previousDepartment=p.department||null;
+   remaining.delete(key);if(!group.length)groups.delete(key);
+  }
+ }
+ return selected;
 }
 function isFeaturedView(){return !department&&!pageParent&&!fullCatalog&&active==='Todos'&&['search','max-price','color','size'].every(id=>!document.getElementById(id).value.trim())&&document.getElementById('sort').value==='featured'}
-function render(){const carousel=isFeaturedView(),allItems=modelsSorted(),items=carousel?selectFeatured(allItems.filter(m=>groupFor(m).some(available)),categoryTree.filter(c=>!c.parent_slug).map(c=>c.slug),m=>categoryKeys(m).root,featuredRank):allItems;
+function render(){const carousel=isFeaturedView(),allItems=modelsSorted(),items=carousel?selectFeatured(allItems.filter(m=>groupFor(m).some(available)),categoryTree.filter(c=>!c.parent_slug).map(c=>c.slug),m=>categoryKeys(m).leaf,featuredRank):allItems;
 const grid=document.getElementById('grid'),previousTop=grid.classList.contains('vellor-product-rail')&&carousel?grid.scrollTop:0;grid.classList.toggle('vellor-product-rail',carousel);grid.classList.toggle('vellor-product-grid',!carousel);grid.setAttribute('aria-label',carousel?'Destaques VELLOR, deslize para cima ou para baixo':'Todos os produtos encontrados');document.getElementById('vellor-products-prev').hidden=document.getElementById('vellor-products-next').hidden=!carousel;
 document.getElementById('count').textContent=`${items.length} ${items.length===1?'modelo':'modelos'}`;renderDiscovery();if(!pageParent)document.querySelector('#colecao h1').textContent=department==='masculino'?'Masculino':department==='feminino'?'Feminino':carousel?'Destaques':'Produtos';document.getElementById('vellor-all-products').hidden=!carousel;document.getElementById('size-filter').hidden=['relogios','acessorios'].includes(categoryTree.find(c=>c.slug===active)?.parent_slug||active);const cards=items.length?items.map(m=>{const group=m.matching,priced=group,price=m.low,display=priced.find(v=>v.price_brl===price)||m,filtered=['color','size','max-price'].some(id=>document.getElementById(id).value.trim()),cover=cardPhoto(m,display,filtered);return `<article class="card"><div class="photo-wrap" style="position:relative">${photo(cover,true)}<button class="hover-quick" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}">Visualizar produto</button></div><div class="card-meta"><span class="card-category">${htmlEsc(m.category)}</span><h3 class="card-name" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}">${htmlEsc(m.name)}</h3>${group.length>1?`<div class="card-variants">${group.length} opções disponíveis</div>`:''}<div class="card-price">${priced.length&&group.length>1?'A partir de ':''}${display.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(display.regular_price_brl)}</del> `:''}${MONEY(price)}</div>${campaignPixLabel(display)}<button type="button" class="card-action" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}">Ver detalhes ⟶</button></div></article>`}).join(''):'<div class="empty"><strong>'+(catalogFailed?'Catálogo temporariamente indisponível':!catalogLoaded?'Carregando catálogo...':'Nenhum produto encontrado')+'</strong>'+(catalogFailed?'Atualize a página para tentar novamente.':!catalogLoaded?'':'Experimente outra categoria ou ajuste os filtros.')+'</div>';const markup=carousel&&items.length?'<div class="vellor-product-track">'+cards+'</div>':cards;if(grid.dataset.renderedMarkup!==markup){grid.innerHTML=markup;grid.dataset.renderedMarkup=markup;setupFeatured(previousTop)}else updateProductNav();save()}
 let previousProductFocus=null;

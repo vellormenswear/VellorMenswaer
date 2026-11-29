@@ -11,11 +11,31 @@ test('home carousel lists all models from both departments, without category lim
  assert.equal(out.length,12);
  assert.equal(out.filter(p=>p.department==='masculino').length,6);
  assert.equal(out.filter(p=>p.department==='feminino').length,6);
- assert.deepEqual(Array.from(out,p=>p.slug),items.map(p=>p.slug));
+ assert.deepEqual(Array.from(out,p=>p.slug).sort(),items.map(p=>p.slug).sort());
+ assert.notEqual(out[0].root,out[1].root);
  assert.equal(select([...items,items[0]],[],p=>p.root,p=>p.rank).length,12);
 });
 test('home keeps existing availability and department filters and carousel',()=>{
  assert.match(js,/const departmentMatches=p=>!department\|\|p.department===department/);
  assert.match(js,/allItems\.filter\(m=>groupFor\(m\)\.some\(available\)\)/);
  assert.match(js,/const carousel=isFeaturedView\(\)/);
+});
+
+test('first round gives each available product type one slot before repeats and alternates departments when possible',()=>{
+ const items=[
+ {slug:'a1',root:'camisas',department:'masculino',rank:0},
+ {slug:'a2',root:'camisas',department:'feminino',rank:1},
+ {slug:'a3',root:'camisas',department:'masculino',rank:2},
+ {slug:'b1',root:'moletons',department:'masculino',rank:3},
+ {slug:'b2',root:'moletons',department:'feminino',rank:4},
+ {slug:'c1',root:'relogios',department:'masculino',rank:5}
+ ];
+ const out=select(items,[],p=>p.root,p=>p.rank);
+ assert.equal(new Set(out.slice(0,3).map(p=>p.root)).size,3);
+ assert.notEqual(out[0].department,out[1].department);
+ assert.notEqual(out[1].department,out[2].department);
+ assert.equal(out.length,items.length);
+ assert.equal(select(items.filter(p=>p.root==='camisas'),[],p=>p.root,p=>p.rank).length,3);
+ assert.equal(select([],[],p=>p.root,p=>p.rank).length,0);
+ assert.match(js,/m=>categoryKeys\(m\)\.leaf,featuredRank/);
 });
