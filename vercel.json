@@ -10,7 +10,7 @@
     },
     {
       "path": "/api/cron/youdraw-catalog",
-      "schedule": "*/5 * * * *"
+      "schedule": "15 6 * * *"
     }
   ]
 }
