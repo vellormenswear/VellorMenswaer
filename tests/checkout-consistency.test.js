@@ -23,7 +23,7 @@ test('valor aceito pelo cliente integra a identificação da tentativa',()=>{
 });
 test('reserva usa bloqueio e validação antes de criar grupos ou contatar provedor',()=>{
  const s=readFileSync('app/api/infinitepay/[action]/route.js','utf8');
- assert.match(s,/FOR UPDATE OF v FOR SHARE OF p,s,su/);
+ assert.match(s,/FOR UPDATE OF v FOR SHARE OF p,s/);assert.match(s,/FOR SHARE OF su/);assert.match(s,/conventional.length/);
  assert.ok(s.indexOf('validateReservedQuote(list,locked.rows)')<s.indexOf('INSERT INTO supplier_order_groups'));
  assert.match(s,/quote.total_cents===x.expected_total_cents/);
  assert.match(readFileSync('app/finalizar/page.jsx','utf8'),/expected_total_cents:quote.total_cents/);
