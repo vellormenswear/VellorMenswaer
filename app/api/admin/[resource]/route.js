@@ -8,7 +8,7 @@ import {shippingAlerts} from '@/lib/shipping-deadline.mjs';
 import {catalogPublication} from '@/lib/catalog-publication.mjs';
 import {cancelAdminOrder,confirmAdminRefund} from '@/lib/admin-order-cancel';
 import {orderPayouts} from '@/lib/admin-order-payouts';
-export const runtime='nodejs';export const dynamic='force-dynamic';
+export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 const staffRoles=['employee','admin','super_admin'];
 const allowedStatus={paid:['processing','cancel_requested'],processing:['packing','cancel_requested'],packing:['shipped','cancel_requested'],shipped:['delivered','return_requested'],delivered:['return_requested'],cancel_requested:['canceled','processing'],return_requested:['refunded','delivered'],awaiting_payment:['canceled'],payment_failed:['canceled']};
 const privateUserColumns='id,full_name,email,phone,role,suspended_at,created_at';

@@ -4,7 +4,7 @@ import {ok,fail,ensure,body} from '@/lib/http';
 import {limitRequest} from '@/lib/rate-limit';
 import {infinitepayConfigured,safeInfiniteRef} from '@/lib/infinitepay.mjs';
 import {reconcileInfinitepayBatch} from '@/lib/infinitepay-reconcile';
-export const runtime='nodejs';export const dynamic='force-dynamic';
+export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 // InfinitePay nao assina webhook. NENHUM aviso isolado confirma pagamento.
 // A unica fonte de aprovacao e POST /payment_check autenticado no servidor.
 export async function POST(req){try{

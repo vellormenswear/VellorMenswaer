@@ -11,6 +11,10 @@
     {
       "path": "/api/cron/youdraw-catalog",
       "schedule": "15 6 * * *"
+    },
+    {
+      "path": "/api/cron/youdraw-orders",
+      "schedule": "30 6 * * *"
     }
   ]
 }

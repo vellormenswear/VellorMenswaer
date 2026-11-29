@@ -16,7 +16,7 @@ import {CATALOG_FROM,CATALOG_WHERE} from '@/lib/catalog-query.mjs';
 import {infinitepayApi,infinitepayLink} from '@/lib/infinitepay-api';
 import {infinitepayReady,buildInfinitepayCheckout,safeInfiniteRef} from '@/lib/infinitepay.mjs';
 import {reconcileInfinitepayBatch} from '@/lib/infinitepay-reconcile';
-export const runtime='nodejs';export const dynamic='force-dynamic';
+export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 async function customer(req){const u=await requireUser(req);ensure(canPurchase(u),'Conta não autorizada a realizar compras.',403);return u}
 async function createCheckout(batch,u){
  const existing=await sql('SELECT * FROM infinitepay_checkout_batches WHERE checkout_batch_id=$1 AND customer_id=$2',[batch,u.id]);
