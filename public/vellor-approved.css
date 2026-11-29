@@ -481,4 +481,4 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 .vellor-trust-grid>div.vellor-trust-item{cursor:default}
 
 /* Front remains the card cover; the optional reverse is shown only on hover or a touch swipe. */
-.card .photo img.vellor-back-photo{opacity:0;pointer-events:none;transition:opacity .2s ease}.card .photo.show-back img.vellor-back-photo{opacity:1}.card .photo.show-back img:not(.vellor-back-photo){opacity:0}@media(hover:hover) and (pointer:fine){.card .photo-wrap:hover .photo:has(img.vellor-back-photo) img.vellor-back-photo{opacity:1}.card .photo-wrap:hover .photo:has(img.vellor-back-photo) img:not(.vellor-back-photo){opacity:0}}
+.card .photo img.vellor-back-photo{opacity:0;pointer-events:none;transition:opacity .2s ease}.card .photo.show-back img.vellor-back-photo.back-loaded{opacity:1}.card .photo.show-back:has(img.back-loaded) img:not(.vellor-back-photo){opacity:0}@media(hover:hover) and (pointer:fine){.card .photo-wrap:hover .photo:has(img.vellor-back-photo) img.vellor-back-photo.back-loaded{opacity:1}.card .photo-wrap:hover .photo:has(img.back-loaded) img:not(.vellor-back-photo){opacity:0}}

@@ -51,7 +51,7 @@ let active=pageLeaf&&pageLeaf!=='todos'?pageLeaf:pageParent||'Todos',selected=nu
 try{const old=JSON.parse(localStorage.getItem('goston-cart-preview')||localStorage.getItem('vellor-modern-preview-cart')||'[]'); if(Array.isArray(old))cart=old;}catch{}
 function save(){try{localStorage.setItem('goston-cart-preview',JSON.stringify(cart))}catch{};document.getElementById('cart-count').textContent=cart.reduce((n,x)=>n+x.qty,0)}
 function groupFor(p){return productsBySlug.get(p.slug)||[]}
-function cardPhoto(model,display,filtered){if(filtered)return display;const first=groupFor(model)[0]||display;const url=first.model_cover_url||first.image_url;return groupFor(model).find(v=>v.image_url===url)||{...first,image_url:url};}
+function cardPhoto(model,display,filtered){if(filtered)return display;const first=groupFor(model)[0]||display;const url=first.model_cover_url||first.image_url;return groupFor(model).find(v=>v.image_url===url)||{...first,image_url:url,back_image_url:null};}
 function sizesFor(p){return Array.isArray(p.sizes)?p.sizes:(typeof p.sizes==='string'?p.sizes.split(',').map(s=>s.trim()).filter(Boolean):[])}
 function available(p){return p&&p.stock_unavailable!==true&&typeof p.price_brl==='number'&&Number.isFinite(p.price_brl)&&p.price_brl>=0&&typeof p.image_url==='string'&&!!p.image_url}
 function bySku(sku){return productsBySku.get(sku)}
@@ -385,7 +385,7 @@ document.addEventListener('click',e=>{
  }
 });
 document.addEventListener('change',e=>{const action=e.target.dataset.vellorChange;if(action==='render')render();else if(action==='size')changeListingSize(e.target.value);});
-document.addEventListener('load',e=>{if(e.target.dataset?.vellorPhoto==='product')e.target.parentNode.classList.add('is-loaded');},true);
+document.addEventListener('load',e=>{if(e.target.dataset?.vellorPhoto==='product'){if(e.target.classList.contains('vellor-back-photo'))e.target.classList.add('back-loaded');else e.target.parentNode.classList.add('is-loaded');}},true);
 document.addEventListener('error',e=>{if(e.target.dataset?.vellorPhoto)e.target.remove();},true);
 
 let searchTimer;document.getElementById('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(render,250)});
