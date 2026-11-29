@@ -1,0 +1,12 @@
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+if(process.env.VERCEL_ENV!=='preview'||!process.env.VERCEL_GIT_COMMIT_REF?.startsWith('vellor-qa-browser-'))process.exit(0);
+const dir=mkdtempSync(join(tmpdir(),'vellor-browser-'));
+try{
+ const install=spawnSync('npm',['install','--prefix',dir,'--no-audit','--no-fund','--no-save','--package-lock=false','playwright-core@1.49.1','@sparticuz/chromium@131.0.1'],{stdio:'inherit',timeout:180000});
+ if(install.status!==0)throw Error('Browser QA dependencies unavailable');
+ const run=spawnSync(process.execPath,['scripts/qa-browser.mjs',dir],{stdio:'inherit',timeout:240000});
+ if(run.status!==0)process.exitCode=1;
+}finally{rmSync(dir,{recursive:true,force:true})}

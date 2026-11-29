@@ -1,0 +1,98 @@
+// Real Chromium geometry and interaction checks on compiled application. All API requests use synthetic fixtures.
+import {createRequire} from 'node:module';
+import {spawn} from 'node:child_process';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+const req=createRequire(join(process.argv[2],'qa.cjs'));
+const {chromium}=req('playwright-core'),binary=req('@sparticuz/chromium');
+const origin='http://127.0.0.1:4173';
+const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','4173'],{stdio:['ignore','inherit','inherit'],env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1'}});
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const uid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222',sid='33333333-3333-4333-8333-333333333333',cid='44444444-4444-4444-8444-444444444444';
+const long='Camiseta oversized premium com estampa exclusiva frente e costas VellorWear — edição de teste responsivo';
+const desc='Descrição longa para simular conteúdo real. '+('Modelagem confortável, acabamento cuidadoso, algodão e estampa nas costas. ').repeat(7);
+const photo='/product-images/sem-foto.svg';
+const cats=[{id:cid,name:'Vestuário',slug:'vestuario',parent_slug:null},{id:'leaf',name:'Camisetas',slug:'camisetas',parent_slug:'vestuario',parent_id:cid},{id:'r',name:'Relógios',slug:'relogios',parent_slug:null}];
+const products=Array.from({length:84},(_,i)=>({sku:'QA-'+i,name:long+' '+i,slug:'qa-produto-'+i,category:i%3===0?'Relógios':'Camisetas',category_slug:i%3===0?'relogios':'camisetas',parent_slug:i%3===0?null:'vestuario',department:i%2?'feminino':'masculino',variant:'Preto',description:desc,price_brl:79.9,regular_price_brl:99.9,promotion_discount_cents:2000,pix_price_brl:69.9,base_price_brl:99.9,image_url:photo,back_image_url:'/logo-vellor-wear.svg',showcase_image_url:i%3===0?null:'/logo-vellor-wear.svg',showcase_kind:'back',sizes:i%3===0?['ÚNICO']:['P','M','G','GG'],delivery_days:[3,8]}));
+const product={id:pid,name:long,slug:'qa-produto-0',description:desc,department:'masculino',active:true,hidden:false,category_id:cid,supplier_id:sid,supplier_listing_status:'approved',shipping:'nacional',product_code:'CAM-000001'};
+const v={id:uid,variant_id:uid,product_id:pid,sku:'QA-0',label:'Preto',sizes:['P','M','G'],active:true,stock_mode:'availability',supplier_available:true,stock:null,supplier_cost_cents:3000,cost_cents:3000,price_cents:7990,primary_image_url:photo,image_url:photo,back_image_url:'/logo-vellor-wear.svg',preparation_days:2,delivery_days_min:3,delivery_days_max:6,name:long};
+const supplier={id:sid,business_name:'Fornecedor de homologação com nome extenso',user_id:uid,status:'active',address_text:'Endereço de teste',integration_provider:null};
+const address={id:uid,label:'Residência com complemento extenso',recipient:'Cliente Teste',street:'Rua de homologação',number:'123',neighborhood:'Bairro teste',city:'Rio de Janeiro',state:'RJ',cep:'21900000',is_default:true};
+const config={documentation_url:'https://example.com/openapi.json',base_url:'https://api.example.com',catalog_path:'/products',auth:'api_key',auth_header:'X-API-Key',items_path:'data',cost_unit:'cents',pagination:'page',page_param:'page',next_path:'next',first_page:1,request_interval_ms:0,webhook:true,signature_header:'X-Signature',event_path:'type',catalog_events:['catalog.updated'],fields:{product_id:'id',name:'name',variants:'variants',variant_id:'id',sku:'sku',label:'color',size:'size',cost:'cost',stock:'stock',image_url:'image'}};
+const order={id:pid,order_number:'QA-1',customer_name:'Cliente de homologação com nome longo',full_name:'Cliente Teste',created_at:'2026-01-01T00:00:00Z',status:'paid',payment_status:'approved',total_cents:7990};
+const widths=[320,390,768,1024,1440,1920],results=[],issues=[],crashes=[];
+let browser;
+function fixture(path,url,role){
+ const user={id:uid,name:'Administrador de homologação',email:'qa@example.com',role,permissions:[]};
+ if(path==='auth/me')return {user:role==='guest'?null:user};
+ if(path==='catalog/categories')return {hierarchy_ready:true,categories:cats};
+ if(path==='catalog')return url.searchParams.has('cursor')?{products:products.slice(48),next_cursor:null}:{products:products.slice(0,48),next_cursor:'qa-next'};
+ if(path==='store/campaign')return {campaign:null};
+ if(path==='store/status')return {orders_open:true};
+ if(path==='account/addresses')return {addresses:[address]};
+ if(path==='account/orders')return {orders:[],notifications:[]};
+ if(path==='checkout/quote')return {quote:{items:[{name:long,variant:'Preto',size:'M',qty:1,sku:'QA-0',line_cents:7990}],subtotal_cents:7990,total_cents:7990,pix_total_cents:6990,discount_cents:0,shipping_cents:0,recipient_cpf_saved:true,delivery_days:8,requires_shipping_quote:false}};
+ if(path==='admin/marketplace-status')return {ready:true,missing_migrations:[],missing_tables:[]};
+ if(path==='admin/dashboard')return {totals:{revenue:1234567,discounts:1000,pending:1},status:[{status:'paid',count:20}],recent:[order]};
+ if(path==='admin/shipping-deadlines')return {totals:{late:1,urgent:2,on_track:3},orders:[]};
+ if(path==='admin/orders')return {orders:[order],total:1,page_size:50};
+ if(path==='admin/products')return {products:[product],variants:[v],images:[{product_id:pid,variant_id:uid,url:v.back_image_url,alt:'VELLOR:VERSO'}],categories:cats,suppliers:[supplier]};
+ if(path==='admin/categories')return {categories:cats};
+ if(path==='suppliers/admin-list')return {suppliers:[supplier],categories:cats,invites:[],queue:[{id:pid,supplier_id:sid,name:long,description:desc,business_name:supplier.business_name,status:'pending',revision:1,department:'masculino',category_id:cid,variants:[v]}],unlinked_variants:[]};
+ if(path==='suppliers/admin-legacy')return {variants:[],unlinked_variants:[],products:[]};
+ if(path==='suppliers/admin-price-requests')return {requests:[]};
+ if(path==='admin/supplier-integrations')return {integrations:[{supplier_id:sid,draft:config,draft_version:1,tested_version:1,active_version:1,enabled:true,variables:[{name:'VELLOR_SUPPLIER_33333333333343338333333333333333_API_KEY',configured:true},{name:'VELLOR_SUPPLIER_33333333333343338333333333333333_WEBHOOK_SECRET',configured:false}]}],gemini:{configured:false,variables:['VELLOR_GEMINI_FREE_API_KEY','VELLOR_GEMINI_FREE_CONFIRMED','VELLOR_GEMINI_FREE_RPM','VELLOR_GEMINI_FREE_RPD','VELLOR_GEMINI_FREE_TPM']}};
+ if(path==='admin/supplier-integrations/sync')return {created:0,updated:0,unchanged:1,failed:0,providers:[]};
+ if(path==='suppliers/dashboard')return {revision:'qa1',user,supplier,products:[v],categories:cats,listings:[],orders:[],notifications:[],pix_account:null};
+ return {items:[],requests:[],notifications:[],campaigns:[],threads:[],messages:[],settings:[],products:[],orders:[],categories:cats};
+}
+async function inspect(page,screen,width){
+ await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(100);
+ const data=await page.evaluate(()=>{
+  const doc=document.documentElement,issues=[],measure=[];
+  const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&!el.closest('[hidden]')};
+  const rect=el=>el.getBoundingClientRect(),label=el=>(el.getAttribute('aria-label')||el.innerText||el.textContent||el.className||el.tagName).trim().replace(/\s+/g,' ').slice(0,90);
+  const scrolling=el=>{for(let p=el.parentElement;p&&p!==document.body;p=p.parentElement){if(/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)&&p.scrollWidth>p.clientWidth+2)return true;}return false;};
+  if(doc.scrollWidth>innerWidth+2)issues.push('document overflow: '+doc.scrollWidth+' > '+innerWidth);
+  const controls=[...document.querySelectorAll('main button,main input:not([type=hidden]),main textarea,main select,main h1,main h2,main h3,main label,main p,main .card-action,.cart-page button,.cart-page p,#detail button,#detail label,#detail h2,#detail p')].filter(visible);
+  for(const el of controls){const r=rect(el),s=getComputedStyle(el);if(!scrolling(el)&&(r.left<-2||r.right>innerWidth+2))issues.push('outside viewport: '+label(el));
+   if(el.matches('button, a.card-action')&&el.scrollWidth>el.clientWidth+2&&s.overflowX!=='hidden'&&s.overflowX!=='clip')issues.push('control text overflow: '+label(el));
+   if(el.matches('h1,h2,h3,p,label')&&parseFloat(s.lineHeight)>0&&parseFloat(s.lineHeight)<parseFloat(s.fontSize))issues.push('line-height below font size: '+label(el));
+  }
+  for(const field of [...document.querySelectorAll('.field,.filter-col')].filter(visible)){const a=field.querySelector(':scope > label'),b=field.querySelector(':scope > input:not([type=checkbox]),:scope > select,:scope > textarea');if(a&&b&&visible(a)&&visible(b)){const r=rect(a),s=rect(b);const gap=s.top-r.bottom;if(gap<-1&&Math.min(r.right,s.right)-Math.max(r.left,s.left)>2)issues.push('label/control overlap: '+label(a));measure.push(gap);}}
+  const parents=[...document.querySelectorAll('.card-meta,.detail-info,.modal-actions,.flexrow,.rowitems,.formgrid,.navtabs,.filters-row,.vll-catalog-heading,.app-admin-heading,.cart-summary,.card')].filter(visible);
+  for(const p of parents){const children=[...p.children].filter(el=>visible(el)&&!['absolute','fixed'].includes(getComputedStyle(el).position)&&getComputedStyle(el).display!=='contents'&&!el.matches('script,style,svg'));for(let i=0;i<children.length;i++)for(let j=i+1;j<children.length;j++){const a=children[i],b=children[j];if(a.matches('.spacer')||b.matches('.spacer'))continue;const r=rect(a),s=rect(b),x=Math.min(r.right,s.right)-Math.max(r.left,s.left),y=Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top);if(x>3&&y>3)issues.push('sibling overlap '+Math.round(x)+'x'+Math.round(y)+': '+label(a)+' / '+label(b));}}
+  return {issues:[...new Set(issues)].slice(0,24),controls:controls.length,fields:measure.length,minLabelGap:measure.length?Math.round(Math.min(...measure)*10)/10:null,scrollWidth:doc.scrollWidth};
+ });
+ results.push({screen,width,controls:data.controls,fields:data.fields,minLabelGap:data.minLabelGap});for(const issue of data.issues)issues.push({screen,width,issue});
+ console.log('[browser.qa] '+JSON.stringify({screen,width,...data}));
+}
+try{
+ for(let i=0;i<40;i++){try{if((await fetch(origin)).ok)break}catch{}if(i===39)throw Error('Compiled Next server did not start');await delay(250)}
+ browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
+ for(const width of widths){
+  const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});let role='guest';
+  await ctx.route('**/*',async r=>{const url=new URL(r.request().url());if(url.origin!==origin){await r.abort();return;}if(url.pathname.startsWith('/api/')){const path=url.pathname.slice(5);if(/infinitepay\/checkout-create|payout|refund|cancel-order|payment-confirm/.test(path)){await r.abort();throw Error('Financial request forbidden in QA');}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(path,url,role))});return;}await r.continue();});
+  const page=await ctx.newPage();page.on('pageerror',e=>crashes.push({width,url:page.url(),message:e.message.slice(0,200)}));
+  try{
+   await page.goto(origin);await page.locator('#grid .card').first().waitFor({timeout:15000});assert.equal(await page.locator('#grid .card').count(),84);
+   await inspect(page,'home',width);
+   await page.evaluate(()=>scrollTo(0,document.body.scrollHeight/2));assert.ok(await page.evaluate(()=>scrollY)>0);
+   assert.equal(await page.locator('#grid').evaluate(el=>getComputedStyle(el).overflowY),'visible');
+   await page.locator('#grid .card .card-action').nth(1).click();await page.locator('#product-modal[open]').waitFor();await inspect(page,'produto',width);
+   await page.locator('#modal-size').selectOption('M');await page.locator('[data-vellor-action="add"]').click();await page.locator('#cart-page:not([hidden])').waitFor();await inspect(page,'carrinho',width);
+   role='customer';await page.goto(origin+'/finalizar');await page.locator('#recipient-cpf').waitFor();await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.waitForTimeout(600);await inspect(page,'checkout',width);
+   await page.goto(origin+'/conta');await page.getByRole('heading',{name:'Minha conta',exact:true}).waitFor();await page.waitForTimeout(250);await inspect(page,'minha-conta',width);
+   role='admin';await page.goto(origin+'/admin');await page.locator('.admincontent').waitFor();await page.waitForTimeout(300);await inspect(page,'adm-dashboard',width);
+   await page.locator('.sidebar button').filter({hasText:'Produtos'}).click();await page.getByRole('button',{name:'Novo produto'}).waitFor();await page.waitForTimeout(250);await inspect(page,'adm-produtos',width);
+   await page.getByRole('button',{name:'Novo produto'}).click();await page.locator('legend').filter({hasText:'Imagem de destaque na vitrine'}).waitFor();await inspect(page,'adm-cadastro',width);
+   await page.getByRole('button',{name:'Pendentes',exact:true}).click();await page.getByRole('button',{name:'IMPORTAR PRODUTOS'}).waitFor();await inspect(page,'adm-pendentes',width);
+   await page.locator('.sidebar button').filter({hasText:'Pedidos'}).click();await page.getByRole('heading',{name:'Todos os pedidos'}).waitFor();await page.waitForTimeout(200);await inspect(page,'adm-pedidos',width);
+   await page.goto(origin+'/admin/fornecedores');await page.getByRole('button',{name:'Configurar API'}).click();await page.locator('#api-supplier').selectOption(sid);await page.locator('#api-base_url').waitFor();await inspect(page,'adm-integracoes',width);
+   role='supplier';await page.goto(origin+'/fornecedor');await page.getByRole('heading',{name:'Portal do fornecedor'}).waitFor();await page.getByText('Disponibilidade dos produtos aprovados',{exact:true}).waitFor();await inspect(page,'fornecedor',width);
+  }catch(e){issues.push({width,screen:'flow',issue:String(e.message).slice(0,500)});console.log('[browser.qa] flow failed '+width+' '+String(e.message).slice(0,500))}
+  finally{await ctx.close()}
+ }
+ console.log('[browser.qa] SUMMARY '+JSON.stringify({screens:results.length,widths,issues:issues.length,pageErrors:crashes.length,examples:issues.slice(0,25),crashes:crashes.slice(0,10)}));
+ if(issues.length||crashes.length||results.length!==widths.length*12)process.exitCode=1;
+}finally{await browser?.close();server.kill('SIGTERM')}
