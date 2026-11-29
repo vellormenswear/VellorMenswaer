@@ -1,3 +1,6 @@
+import {applyProviderFreight} from '@/lib/youdraw-checkout.mjs';
+import {buildYouDrawOrder} from '@/lib/youdraw-fulfillment.mjs';
+import {normalizeRecipientCpf} from '@/lib/youdraw-rules.mjs';
 import {recipientSnapshot} from '@/lib/address-recipient.mjs';
 import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,promoGroupSafe,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan} from '@/lib/campaign-pricing.mjs';
 import {sql,transaction} from '@/lib/db';
@@ -81,21 +84,27 @@ export async function POST(req,{params}){try{
  if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
  const addr=await sql('SELECT * FROM addresses WHERE id=$1 AND user_id=$2',[x.address_id,u.id]);
  ensure(addr.rowCount,'Endereco nao encontrado.',404);
- const quote=await quoteCart(x.items,x.coupon,{includeInternal:true});
+ const recipient=recipientSnapshot(addr.rows[0],u.full_name);
+ const quote=await quoteCart(x.items,x.coupon,{includeInternal:true,address:recipient});
+ let recipientCpf=null;
+ if(quote.requires_recipient_cpf){const saved=(await sql('SELECT cpf FROM youdraw_recipient_documents WHERE address_id=$1 AND recipient_name=$2',[recipient.id,recipient.recipient])).rows[0];recipientCpf=normalizeRecipientCpf(x.recipient_cpf??saved?.cpf);ensure(recipientCpf,'Informe um CPF válido do destinatário.',400);}
  ensure((x.expected_pix_total_cents??quote.total_cents)===quote.pix_total_cents,'Desconto Pix alterado. Atualize a cotação.',409);
  ensure(quote.total_cents===x.expected_total_cents,'O valor da compra mudou. Atualize a cotação antes de pagar.',409);
- ensure(quote.items.length&&quote.items.length<=60&&quote.shipping_cents===0,'Itens ou frete invalidos.',409);
+ ensure(quote.items.length&&quote.items.length<=60&&Number.isSafeInteger(quote.shipping_cents)&&quote.shipping_cents>=0,'Itens ou frete invalidos.',409);
  const ids=quote.items.map(i=>i.variant_id);
- const found=await sql('SELECT v.id,v.supplier_cost_cents,p.supplier_id,s.status,v.stock_mode,v.stock,v.supplier_available,v.preparation_days,v.delivery_days_min,v.delivery_days_max FROM product_variants v JOIN products p ON p.id=v.product_id JOIN suppliers s ON s.id=p.supplier_id WHERE v.id=ANY($1::uuid[])',[ids]);
+ const found=await sql('SELECT v.id,v.supplier_cost_cents,p.supplier_id,s.status,v.stock_mode,v.stock,v.supplier_available,v.preparation_days,v.delivery_days_min,v.delivery_days_max,s.integration_provider,yr.external_sku AS source_sku FROM product_variants v JOIN products p ON p.id=v.product_id JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id WHERE v.id=ANY($1::uuid[])',[ids]);
  const byId=new Map(found.rows.map(v=>[v.id,v]));const grouped=new Map();
  for(const item of quote.items){
   const v=byId.get(item.variant_id);
   ensure(v?.supplier_id&&v.status==='active'&&v.supplier_available&&Number.isSafeInteger(v.supplier_cost_cents)&&v.supplier_cost_cents>0,'Fornecedor sem cadastro ou produto indisponivel.',409);
-  const g=grouped.get(v.supplier_id)||{supplier_id:v.supplier_id,items:[],subtotal:0,cost:0};
-  g.items.push({...item,cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:v.preparation_days||2,delivery_days_min:v.delivery_days_min||5,delivery_days_max:v.delivery_days_max||15});
+  const g=grouped.get(v.supplier_id)||{supplier_id:v.supplier_id,integration_provider:v.integration_provider,items:[],subtotal:0,cost:0};
+  const yd=v.integration_provider==='youdraw',freight=quote._shipping_by_supplier[v.supplier_id];
+  if(yd)ensure(v.source_sku&&v.source_sku===item.source_sku&&freight,'Cotação da YouDraw alterada. Atualize a página.',409);
+  g.items.push({...item,cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:yd?null:v.preparation_days||2,delivery_days_min:yd?freight.delivery_days:v.delivery_days_min||5,delivery_days_max:yd?freight.delivery_days:v.delivery_days_max||15});
   g.subtotal+=item.line_cents;g.cost+=v.supplier_cost_cents*item.qty;grouped.set(v.supplier_id,g);
  }
- const plan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
+ const basePlan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
+ const plan=applyProviderFreight(basePlan,quote._shipping_by_supplier);
  const list=plan.groups;
  ensure(plan.discount_cents===quote.discount_cents&&plan.pix_total_cents===quote.pix_total_cents,'Desconto alterado. Atualize a cotação.',409);
  ensure(list.every(g=>g.total>g.cost&&(!g.items.some(i=>i.promotion_discount_cents>0)||promoGroupSafe(g.total,g.cost)))&&list.length<=20,'Valor insuficiente para os fornecedores e taxas.',409);
@@ -105,7 +114,9 @@ export async function POST(req,{params}){try{
   const attempt=await c.query('INSERT INTO checkout_attempts(customer_id,idempotency_key,checkout_batch_id,request_hash) VALUES($1,$2,$3,$4) ON CONFLICT(customer_id,idempotency_key) DO NOTHING RETURNING checkout_batch_id',[u.id,x.idempotency_key,batch,requestHash]);
   if(!attempt.rowCount){const existing=await c.query('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);ensure(existing.rows[0]?.request_hash===requestHash,'A tentativa pertence a outro carrinho.',409);return existing.rows[0].checkout_batch_id;}
   await c.query('SELECT pg_advisory_xact_lock_shared(8033340)');
-  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.name ${CATALOG_FROM} JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s,su`,[ids]);
+  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.name,s.integration_provider,yr.external_sku AS source_sku ${CATALOG_FROM} LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id LEFT JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL)) AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s`,[ids]);
+  const conventional=[...grouped.values()].filter(g=>g.integration_provider!=='youdraw').map(g=>g.supplier_id);
+  if(conventional.length){const owners=await c.query("SELECT su.id FROM suppliers s JOIN users su ON su.id=s.user_id WHERE s.id=ANY($1::uuid[]) AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL FOR SHARE OF su",[conventional]);ensure(owners.rowCount===conventional.length,'Fornecedor indisponível.',409);}
   ensure(validateReservedQuote(list,locked.rows),'Produto, preço, custo ou disponibilidade mudou. Atualize a cotação antes de pagar.',409);
   const fresh=new Map(locked.rows.map(v=>[v.id,v]));const quantities=new Map();
   for(const item of quote.items)quantities.set(item.variant_id,(quantities.get(item.variant_id)||0)+item.qty);
@@ -123,10 +134,14 @@ export async function POST(req,{params}){try{
   }
   const freshRule=await readQuantityRule((q,p)=>c.query(q,p));
   const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
-  ensure(quantityPlanSignature(plan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
+  ensure(quantityPlanSignature(basePlan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
   for(const g of list){
-   const r=await c.query("INSERT INTO supplier_order_groups(checkout_batch_id,customer_id,recipient_snapshot,items_snapshot,subtotal_cents,discount_cents,coupon_id,coupon_code_snapshot,checkout_expires_at,supplier_id,amount_cents,supplier_amount_cents,marketplace_fee_cents,preparation_days,delivery_days_min,delivery_days_max) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '2 hours',$9,$10,$11,$12,$13,$14,$15) RETURNING id",
-    [batch,u.id,JSON.stringify(recipientSnapshot(addr.rows[0],u.full_name)),JSON.stringify(g.items),g.subtotal,g.discount,quote.coupon?.id||null,quote.coupon?.code||null,g.supplier_id,g.total,g.cost,g.total-g.cost,Math.max(...g.items.map(i=>i.preparation_days)),Math.max(...g.items.map(i=>i.delivery_days_min)),Math.max(...g.items.map(i=>i.delivery_days_max))]);
+   const r=await c.query("INSERT INTO supplier_order_groups(checkout_batch_id,customer_id,recipient_snapshot,items_snapshot,subtotal_cents,discount_cents,coupon_id,coupon_code_snapshot,checkout_expires_at,supplier_id,amount_cents,supplier_amount_cents,marketplace_fee_cents,preparation_days,delivery_days_min,delivery_days_max,shipping_cents,supplier_shipping_cents) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '2 hours',$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id",
+    [batch,u.id,JSON.stringify(recipient),JSON.stringify(g.items),g.subtotal,g.discount,quote.coupon?.id||null,quote.coupon?.code||null,g.supplier_id,g.total,g.cost,g.total-g.cost,g.integration_provider==='youdraw'?null:Math.max(...g.items.map(i=>i.preparation_days)),Math.max(...g.items.map(i=>i.delivery_days_min)),Math.max(...g.items.map(i=>i.delivery_days_max)),g.shipping_cents||0,g.supplier_shipping_cents||0]);
+   if(g.integration_provider==='youdraw'){const groupId=r.rows[0].id;let payload;try{payload=buildYouDrawOrder({externalReference:'vellor-'+groupId,recipient,cpf:recipientCpf,email:u.email,phone:recipient.phone||u.phone,lines:g.items});}catch{throw new HttpError(400,'Revise o CPF e endereço do destinatário.');}
+    await c.query('INSERT INTO youdraw_checkout_payloads(group_id,request_payload) VALUES($1,$2::jsonb)',[groupId,JSON.stringify(payload)]);
+    await c.query('INSERT INTO youdraw_recipient_documents(address_id,recipient_name,cpf) VALUES($1,$2,$3) ON CONFLICT(address_id) DO UPDATE SET recipient_name=EXCLUDED.recipient_name,cpf=EXCLUDED.cpf,updated_at=now()',[recipient.id,recipient.recipient,recipientCpf]);
+   }
   }
   return batch;
  });
