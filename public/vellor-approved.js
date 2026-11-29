@@ -190,11 +190,8 @@ function modelsSorted(){
  return entries;
 }
 function selectFeatured(items,roots,rootOf,rank){
- const seen=new Set(),selected=[];
- for(const root of roots){
-  const candidates=items.filter(p=>rootOf(p)===root&&!seen.has(p.slug)).sort((a,b)=>rank(a)-rank(b));
-  for(const p of candidates.slice(0,2)){if(seen.has(p.slug))continue;seen.add(p.slug);selected.push(p);}
- }
+ // The homepage includes every available model from both departments.
+ const selected=[...new Map(items.map(p=>[p.slug,p])).values()];
  return selected.sort((a,b)=>rank(a)-rank(b));
 }
 function isFeaturedView(){return !department&&!pageParent&&!fullCatalog&&active==='Todos'&&['search','max-price','color','size'].every(id=>!document.getElementById(id).value.trim())&&document.getElementById('sort').value==='featured'}
