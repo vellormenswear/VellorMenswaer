@@ -13,7 +13,7 @@ test('paginação conserva variações do mesmo modelo e critérios comerciais c
  const js=readFileSync('public/vellor-approved.js','utf8');assert.match(js,/fetchCatalogPages/);assert.match(js,/while\(cursor\)/);assert.match(js,/seen.has\(cursor\)/);
 });
 test('modal usa diálogo nativo e restaura foco',()=>{
- const html=readFileSync('public/vitrine.html','utf8'),js=readFileSync('public/vellor-approved.js','utf8');assert.match(html,/<dialog[^>]+id="product-modal"/);assert.match(js,/modal.showModal\(\)/);assert.match(js,/previousProductFocus.focus\(\)/);
+ const html=readFileSync('public/vitrine.html','utf8'),js=readFileSync('public/vellor-approved.js','utf8');assert.match(html,/<dialog[^>]+id="product-modal"/);assert.match(js,/modal.showModal\(\)/);assert.match(js,/previousProductFocus\.focus\(\{preventScroll:true\}\)/);
 });
 test('produto e variação possuem auditoria na mesma transação',()=>{
  const service=readFileSync('lib/admin-catalog-service.js','utf8');assert.match(service,/saveAdminProduct/);assert.match(service,/saveAdminVariant/);assert.match(service,/auditTx\(c,u.id,'product.upsert'/);assert.match(service,/auditTx\(c,u.id,'variant.upsert'/);
