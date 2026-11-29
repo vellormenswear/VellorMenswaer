@@ -25,7 +25,7 @@ test('chat scroll is confined to chat log; storefront avoids rebuilding identica
  for(const f of ['components/SupportInbox.jsx','components/RequestConversations.jsx','components/SupportWidget.jsx']){
  const s=readFileSync(f,'utf8');assert.doesNotMatch(s,/scrollIntoView/);assert.match(s,/log.current.scrollTop=log.current.scrollHeight/);
  }
- const s=readFileSync('public/vellor-approved.js','utf8');assert.match(s,/grid.dataset.renderedMarkup!==markup/);assert.match(s,/setupFeatured\(previousTop\)/);assert.match(s,/focus\(\{preventScroll:true\}\)/);
+ const s=readFileSync('public/vellor-approved.js','utf8');assert.match(s,/grid.dataset.renderedMarkup!==markup/);assert.doesNotMatch(s,/setupFeatured|layoutFeatured|slideProducts/);assert.match(s,/focus\(\{preventScroll:true\}\)/);
 });
 test('order refresh preserves same-view content without displaying another filter',()=>{
  const s=readFileSync('app/admin/page.jsx','utf8');assert.match(s,/sameOrderView=source._viewFilter===orderFilter&&source._viewPage===orderPage/);

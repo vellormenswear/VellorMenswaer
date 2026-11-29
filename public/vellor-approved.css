@@ -1,7 +1,7 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
 :root{--ink:#15241e;--ink2:#1c3228;--emerald:#092e25;--gold:#b49965;--gold-light:#ddc994;--bg:#faf9f6;--paper:#fff;--muted:#797c78;--line:#eae9e5;--danger:#9a5148;--font:Inter,'Helvetica Neue',Arial,sans-serif}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;-webkit-font-smoothing:auto;font-optical-sizing:auto}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9c875e;outline-offset:3px}a{color:inherit;text-decoration:none}p,h1,h2,h3{margin:0}body.lock{overflow:hidden}
+*{box-sizing:border-box}html{scroll-behavior:auto}body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;-webkit-font-smoothing:auto;font-optical-sizing:auto}button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9c875e;outline-offset:3px}a{color:inherit;text-decoration:none}p,h1,h2,h3{margin:0}body.lock{overflow:hidden}
 .site-header{height:98px;padding:0 max(46px,calc((100vw - 1510px)/2));display:grid;grid-template-columns:1fr 270px 1fr;align-items:center;background:#092f25;box-shadow:0 1px 0 rgba(255,255,255,.07);position:relative;z-index:14}.site-header .hd-left{display:flex;align-items:center;gap:11px}.mobile-menu-icon{display:none} [hidden]{display:none!important}.site-header .hd-right{display:flex;align-items:center;justify-content:flex-end;gap:24px}.header-link{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:#d0d0cb;font-weight:600}.header-link:hover{color:#dcc693}.brand{display:flex;align-items:center;justify-content:center;width:100%;height:90px;overflow:hidden}.brand img{display:block;max-height:88px;width:188px;object-fit:contain;object-position:center;filter:none;mix-blend-mode:normal}.brand .fallback-wordmark{display:none;letter-spacing:6px;color:#dbc796;font-family:Georgia,serif;font-size:30px}.icon-btn{border:0;background:none;color:#ebe9e1;padding:8px;display:flex;align-items:center;justify-content:center;position:relative}.icon-btn:hover{color:var(--gold-light)}.count-dot{position:absolute;right:0;top:0;min-width:17px;min-height:17px;border-radius:50%;font-size:10px;font-weight:700;background:var(--gold-light);color:#0a211a;display:flex;align-items:center;justify-content:center;padding:2px 3px}.icon{height:21px;width:21px;display:inline-block;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}.brand-top{height:3px;background:linear-gradient(90deg,#183b2e,#9a855a 45%,#f1ddaa 55%,#12392c)}
 .category-nav{height:60px;background:#fff;position:sticky;top:0;z-index:12;box-shadow:0 1px 0 #e6e4df}.category-nav .inner{height:100%;display:flex;align-items:center;justify-content:center;gap:48px;padding:0 30px;max-width:1450px;margin:auto}.nav-item{height:100%;border:0;background:transparent;border-bottom:2px solid transparent;white-space:nowrap;padding:2px 0 0;color:#59665d;font-size:11px;text-transform:uppercase;font-weight:650;letter-spacing:2px;transition:color .2s,border-color .2s}.nav-item:hover{color:var(--ink)}.nav-item.active{color:#12291f;border-color:#b69b67}
 .container{max-width:1510px;margin:0 auto;padding:0 54px}.filters-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:40px 0 29px;border-bottom:1px solid var(--line)}.filters-start{display:flex;align-items:center;gap:19px}.muted{font-size:12px;color:#8b8c86;letter-spacing:.2px}.filter-toggle{display:flex;align-items:center;gap:12px;padding:13px 18px;background:#fff;border:1px solid #deded9;color:#20342a;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:1.3px;transition:background .18s}.filter-toggle:hover,.filter-toggle.active{background:#eff0ec}.filter-toggle .icon{height:16px;width:16px}.filters-end{display:flex;align-items:center;gap:15px}.search-wrap{position:relative}.search-wrap input{width:240px;height:44px;padding:0 40px 0 17px;border:1px solid #deded9;background:#fff;color:#1f2e25;font-size:12px;outline:0}.search-wrap input:focus{border-color:#ad986f}.search-wrap .icon{height:16px;width:16px;position:absolute;right:15px;top:14px;color:#6a776c}.sort{min-width:190px;height:44px;border:1px solid #deded9;padding:0 12px;color:#4f5c52;background:#fff;font-size:12px}.filter-panel{display:none;padding:24px 28px;background:#f3f2ee;border-bottom:1px solid #e3e1db;gap:18px;align-items:flex-end;flex-wrap:wrap}.filter-panel.open{display:flex}.filter-col{display:grid;gap:9px;min-width:150px}.filter-col label{font-size:10px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#677266}.filter-col select,.filter-col input{padding:10px 12px;height:43px;border:1px solid #dcd9d2;background:white;color:#28352d;font-size:12px}.filter-col .range{width:170px}.reset-btn{border:0;background:transparent;padding:12px;color:#6c6556;text-decoration:underline;font-size:12px}
@@ -200,18 +200,6 @@
 }
 .vellor-carousel-controls button:hover:not(:disabled){background:#092f25;color:#f3e6c4;border-color:#092f25}
 .vellor-carousel-controls button:disabled{opacity:.36;cursor:not-allowed}
-#grid.vellor-product-rail{
- display:block;min-width:0;max-width:100%;height:var(--featured-height,auto);overflow-x:hidden;overflow-y:auto;
- scroll-snap-type:y mandatory;scrollbar-width:none;padding:0;margin:0;
- -webkit-overflow-scrolling:touch;
-}
-#grid.vellor-product-rail::-webkit-scrollbar{display:none}
-#grid.vellor-product-rail>.vellor-product-track{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;gap:22px 26px;}
-#grid.vellor-product-rail .vellor-product-track>.card{min-width:0;width:100%;scroll-snap-align:start;animation:none;}
-#grid.vellor-product-rail .vellor-product-track>.card .photo{border-radius:5px 5px 0 0;aspect-ratio:4/4.6;}
-#grid.vellor-product-rail .vellor-product-track>.card .card-meta{padding:15px 3px 0}
-#grid.vellor-product-rail .vellor-product-track>.card .card-name{min-height:44px}
-#grid.vellor-product-rail>.empty{padding:55px 15px;max-width:100%;}
 .vellor-discovery{padding:8px 0 90px;border-top:1px solid #eae6df}
 .vellor-discovery-group{padding-top:36px}
 .vellor-discovery-head{display:flex;justify-content:space-between;align-items:end;margin-bottom:23px}
@@ -260,7 +248,7 @@
  .vellor-discovery{padding-bottom:48px}
 }
 @media(prefers-reduced-motion:reduce){
- #grid.vellor-product-rail,.vellor-category-rail{scroll-behavior:auto}
+ .vellor-category-rail{scroll-behavior:auto}
  .vellor-category-tile,.vellor-category-picture img{transition:none}
 }
 
@@ -328,7 +316,6 @@
 .vellor-carousel-prev{margin-bottom:9px}
 .vellor-carousel-next{margin-top:9px}
 @media(max-width:760px){
- #grid.vellor-product-rail>.vellor-product-track{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 13px;}
  .vellor-carousel-arrow{width:36px;height:36px}
  .vellor-carousel-arrow .vellor-arrow-svg{width:22px;height:22px}
 }
@@ -485,3 +472,10 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 
 /* Explicit front/back control; original thumbnails and gestures remain. */
 .detail-photo{position:relative}.detail-flip{position:absolute;right:14px;top:50%;transform:translateY(-50%);z-index:2;width:40px;height:40px;display:grid;place-items:center;border:1px solid #d8d8cf;border-radius:50%;background:#fff;color:#213b2e;cursor:pointer}.detail-flip svg{width:22px;height:22px}.detail-flip[data-back=true] svg{transform:scaleX(-1)}.detail-flip:focus-visible{outline:2px solid #213b2e;outline-offset:2px}
+
+/* Destaques: mesma composição visual, com rolagem nativa da página. */
+#grid.vellor-product-grid.vellor-featured-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 26px;padding:0;margin:0;overflow:visible;height:auto}
+#grid.vellor-featured-grid>.card{animation:none}
+#grid.vellor-featured-grid>.card .card-meta{padding:15px 3px 0}
+#grid.vellor-featured-grid>.card .card-name{min-height:44px}
+@media(max-width:760px){#grid.vellor-product-grid.vellor-featured-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 13px}}

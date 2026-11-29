@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const js=readFileSync('public/vellor-approved.js','utf8');
 const fn=js.slice(js.indexOf('function selectFeatured('),js.indexOf('function isFeaturedView('));
 const select=vm.runInNewContext(fn+'\nselectFeatured');
-test('home carousel lists all models from both departments, without category limits',()=>{
+test('home lists all models from both departments, without category limits',()=>{
  const items=Array.from({length:12},(_,i)=>({slug:'item-'+i,department:i%2?'feminino':'masculino',root:i===11?'uncategorized':'vestuario',rank:i}));
  const out=select(items,['vestuario'],p=>p.root,p=>p.rank);
  assert.equal(out.length,12);
@@ -15,10 +15,10 @@ test('home carousel lists all models from both departments, without category lim
  assert.notEqual(out[0].root,out[1].root);
  assert.equal(select([...items,items[0]],[],p=>p.root,p=>p.rank).length,12);
 });
-test('home keeps existing availability and department filters and carousel',()=>{
+test('home keeps existing availability and department filters with native scrolling',()=>{
  assert.match(js,/const departmentMatches=p=>!department\|\|p.department===department/);
  assert.match(js,/allItems\.filter\(m=>groupFor\(m\)\.some\(available\)\)/);
- assert.match(js,/const carousel=isFeaturedView\(\)/);
+ assert.match(js,/const featured=isFeaturedView\(\)/);
 });
 
 test('first round gives each available product type one slot before repeats and alternates departments when possible',()=>{
@@ -38,4 +38,14 @@ test('first round gives each available product type one slot before repeats and 
  assert.equal(select(items.filter(p=>p.root==='camisas'),[],p=>p.root,p=>p.rank).length,3);
  assert.equal(select([],[],p=>p.root,p=>p.rank).length,0);
  assert.match(js,/m=>categoryKeys\(m\)\.leaf,featuredRank/);
+});
+
+test('home uses native document scrolling without carousel controls or snap',()=>{
+ const html=readFileSync('public/vitrine.html','utf8'),css=readFileSync('public/vellor-approved.css','utf8');
+ assert.match(html,/class="grid vellor-product-grid" id="grid"/);
+ assert.doesNotMatch(html,/id="vellor-products-(prev|next)"/);
+ assert.doesNotMatch(js,/vellor-product-rail|vellor-product-track|featuredObserver|slideProducts|layoutFeatured|setupFeatured/);
+ assert.doesNotMatch(css,/#grid\.vellor-product-rail/);
+ assert.match(css,/#grid\.vellor-product-grid\.vellor-featured-grid\{[^}]*overflow:visible;height:auto/);
+ assert.match(css,/html\{scroll-behavior:auto\}/);
 });
