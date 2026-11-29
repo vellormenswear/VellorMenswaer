@@ -29,7 +29,7 @@ try{
  detail.variants=[{...raw.variants[0],production_cost:{amount_cents:3500,currency:'BRL'}}];other=true;
  assert.deepEqual(await run(),{found:2,created:1,updated:1,unchanged:0,failed:0});
  const rows=(await db.query("SELECT s.*,c.external_product_id,c.source_payload FROM pg_temp.supplier_submissions s JOIN pg_temp.youdraw_catalog_products c ON c.submission_id=s.id ORDER BY c.external_product_id")).rows;
- assert.equal(rows.length,2);assert.ok(rows.every(r=>r.status==='pending'));assert.equal(rows[0].variants[0].sku,'yd-MIXED');assert.equal(rows[0].variants[0].cost_cents,3500);assert.equal(rows[0].revision,2);assert.equal(rows[1].variants.length,0);
+ assert.equal(rows.length,2);assert.ok(rows.every(r=>r.status==='pending'));assert.equal(rows[0].variants[0].sku,'yd-MIXED');assert.deepEqual(rows[0].variants[0].provider_images,raw.variants[0].images);assert.equal(rows[0].variants[0].cost_cents,3500);assert.equal(rows[0].revision,2);assert.equal(rows[1].variants.length,0);
  await db.query("UPDATE pg_temp.supplier_submissions SET status='rejected' WHERE id=$1",[rows[0].id]);
  detail.name='Changed';await run();
  const after=(await db.query("SELECT status,name,revision FROM pg_temp.supplier_submissions WHERE id=$1",[rows[0].id])).rows[0];assert.equal(after.status,'rejected');assert.equal(after.name,'QA camiseta');assert.equal(after.revision,2);
