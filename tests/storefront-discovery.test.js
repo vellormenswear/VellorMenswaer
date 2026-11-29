@@ -9,16 +9,14 @@ const html=read('public/vitrine.html'),js=read('public/vellor-approved.js'),css=
 const catalog=JSON.parse(read('data/catalogo-nacional.json')).filter(p=>p.public_ready&&Number.isFinite(p.price_brl));
 const models=[...new Map(catalog.map(p=>[p.slug,p])).values()];
 const minPrice=model=>Math.min(...catalog.filter(p=>p.slug===model.slug).map(p=>Math.round(p.price_brl*100)));
-test('destaques usam fileiras verticais com navegacao acessivel',()=>{
+test('destaques usam rolagem nativa e grid responsivo',()=>{
  assert.equal((html.match(/id="grid"/g)||[]).length,1);
- assert.match(html,/id="grid"[^>]*tabindex="0"/);
- assert.match(html,/class="grid vellor-product-rail"/);
- assert.match(html,/id="vellor-products-prev"/);
- assert.match(html,/id="vellor-products-next"/);
- assert.match(css,/#grid\.vellor-product-rail\s*\{[^}]*overflow-y:auto/);
- assert.match(css,/scroll-snap-type:y mandatory/);assert.match(css,/vellor-product-track\{display:grid;grid-template-columns:repeat\(4/);assert.match(css,/vellor-product-track\{grid-template-columns:repeat\(2/);assert.match(js,/rail\.scrollTo\(\{top:/);assert.match(js,/rail\.scrollHeight>rail\.clientHeight/);assert.match(js,/new ResizeObserver\(layoutFeatured\)/);assert.match(html,/m5 15 7-7 7 7/);assert.match(html,/m5 9 7 7 7-7/);
- assert.ok(js.includes('slideProducts(direction)'));
- assert.ok(js.includes("addEventListener('scroll',updateProductNav"));
+ assert.match(html,/class="grid vellor-product-grid"/);
+ assert.doesNotMatch(html,/id="vellor-products-(prev|next)"/);
+ assert.match(css,/#grid\.vellor-product-grid\.vellor-featured-grid\{grid-template-columns:repeat\(4/);
+ assert.match(css,/#grid\.vellor-product-grid\.vellor-featured-grid\{grid-template-columns:repeat\(2/);
+ assert.doesNotMatch(js,/rail\.scrollTo|new ResizeObserver\(layoutFeatured\)|slideProducts\(direction\)/);
+ assert.doesNotMatch(css,/scroll-snap-type:y mandatory/);
 });
 test('menu textual mantém quatro principais e trinta subcategorias',()=>{
  const defaults=read('public/vellor-category-defaults.js');
@@ -95,7 +93,7 @@ test('setas da vitrine usam SVG e não caracteres sujeitos a emoji',()=>{
  assert.doesNotMatch(js,/↗/);
  assert.doesNotMatch(html,/<span[^>]*>[↗‹›]<\/span>/);
  assert.match(js,/<svg viewBox="0 0 24 24"[^>]*aria-hidden="true"[^>]*focusable="false"/);
- assert.equal((html.match(/class="vellor-arrow-svg"/g)||[]).length,3);
+ assert.equal((html.match(/class="vellor-arrow-svg"/g)||[]).length,1);
  assert.match(css,/\.vellor-category-name \.vellor-arrow-svg\{color:#d8c18c/);
  assert.match(css,/\.vellor-carousel-arrow \.vellor-arrow-svg\{width:25px;height:25px\}/);
  assert.match(html,/\/vellor-approved\.js\?v=\d{8}-[a-z0-9-]+/);
@@ -104,7 +102,7 @@ test('setas da vitrine usam SVG e não caracteres sujeitos a emoji',()=>{
 
 test('menu hover textual tem toque, teclado, links próprios e nenhuma foto de categoria',()=>{
  const config=read('next.config.mjs');assert.ok(config.includes("source:'/categorias/:categoria'")&&config.includes("source:'/categorias/:categoria/:subcategoria'"));
- const menu=js.slice(js.indexOf('function browseCategory('),js.indexOf('function slideProducts'));
+ const menu=js.slice(js.indexOf('function browseCategory('),js.indexOf('/* Busca por categoria:'));
  assert.ok(menu.includes("addEventListener('pointerover'")&&menu.includes("addEventListener('pointerleave'")&&menu.includes("addEventListener('click'"));
  assert.ok(menu.includes("e.key==='Escape'")&&menu.includes('aria-expanded')&&menu.includes('categoryUrl(root.slug,c.slug)'));
  assert.ok(menu.includes('categoryUrl(root.slug,\'todos\')')&&menu.includes("document.getElementById('catalog-page').hidden=isCart||invalid"));
@@ -123,7 +121,7 @@ test('destaques incluem todos os modelos distintos de todas as categorias',()=>{
  assert.equal(select(rows.filter(p=>p.slug==='vestuario0'),roots,p=>p.root,p=>p.rank).length,1);
  assert.ok(js.includes('Math.random()')&&js.includes('):allItems;'));
  assert.ok(js.includes("!pageParent&&!fullCatalog")&&js.includes("routeSlug==='produtos'"));
- assert.ok(js.includes("grid.classList.toggle('vellor-product-grid',!carousel)")&&js.includes("prev.hidden=next.hidden=!carousel"));
+ assert.ok(js.includes("grid.classList.toggle('vellor-featured-grid',featured)")&&html.includes('class="grid vellor-product-grid"'));
  assert.ok(html.includes('href="/produtos"'));
  assert.match(css,/#grid\.vellor-product-grid\{display:grid;grid-template-columns:repeat\(4/);
  assert.match(css,/#grid\.vellor-product-grid\{grid-template-columns:repeat\(2/);
