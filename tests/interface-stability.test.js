@@ -31,3 +31,12 @@ test('order refresh preserves same-view content without displaying another filte
  const s=readFileSync('app/admin/page.jsx','utf8');assert.match(s,/sameOrderView=source._viewFilter===orderFilter&&source._viewPage===orderPage/);
  assert.match(s,/ordersLoading&&!sameOrderView\?/);
 });
+
+test('admin ignores stale tab and order detail responses',()=>{
+ const s=readFileSync('app/admin/page.jsx','utf8');
+ assert.match(s,/loads.current.get\(name\)===request/);
+ assert.match(s,/if\(!current\(\)\)return;setData/);
+ assert.match(s,/if\(current\(\)&&tabRef.current===name\)note/);
+ assert.match(s,/request!==detailRequest.current\|\|tabRef.current!=='orders'/);
+ assert.match(s,/tabRef.current=name;detailRequest.current\+\+;setTab/);
+});

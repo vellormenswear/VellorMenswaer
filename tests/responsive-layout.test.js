@@ -25,4 +25,4 @@ test('larguras reduzidas e janelas baixas mantêm controles acessíveis',()=>{
  assert.ok(internal.includes('.vll-admin-app .cols3,.vll-admin-app .productgrid,.app-quicklinks{grid-template-columns:minmax(0,1fr)}'));
 });
 
-test('destaques verticais mantêm quatro cards no computador e dois no celular',()=>{assert.match(shop,/vellor-product-track\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(shop,/vellor-product-track\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.match(shop,/height:var\(--featured-height,auto\)/);assert.match(shop,/grid-auto-rows:1fr/);});
+test('destaques mantêm quatro cards no computador e dois no celular em rolagem nativa',()=>{assert.match(shop,/#grid\.vellor-product-grid\.vellor-featured-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);assert.match(shop,/#grid\.vellor-product-grid\.vellor-featured-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);assert.doesNotMatch(shop,/height:var\(--featured-height,auto\)/);assert.match(shop,/#grid\.vellor-product-grid\.vellor-featured-grid\{[^}]*overflow:visible;height:auto/);});
