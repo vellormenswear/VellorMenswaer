@@ -52,7 +52,7 @@ export default function Supplier(){const [user,setUser]=useState(null),[data,set
    if(await load({force:true,resetPix:true}))setMsg('Dados Pix atualizados com sucesso.');
   }catch(err){setMsg(err.message)}finally{setBusy(false)}
  }
- useEffect(()=>{if(tab==='orders'&&selectedOrder)document.getElementById('supplier-order-'+selectedOrder)?.scrollIntoView({block:'start',behavior:'smooth'})},[tab,selectedOrder]);
+ useEffect(()=>{if(tab==='orders'&&selectedOrder){document.getElementById('supplier-order-'+selectedOrder)?.scrollIntoView({block:'start',behavior:'smooth'});setSelectedOrder(null);}},[tab,selectedOrder]);
  const paymentRows=(data?.orders||[]).filter(x=>x.payment_status==='approved');
  const notices=data?.notifications||[];
  const unreadNotices=notices.filter(n=>!n.read_at);
