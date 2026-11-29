@@ -107,6 +107,14 @@ try{
    // Provider responses are synthetic; no external requests or payment are made.
    const originalFetch=globalThis.fetch,keys=['SITE_URL','INFINITEPAY_API_KEY','INFINITEPAY_HANDLE','INFINITEPAY_CHECKOUT_ENABLED','STORE_OPEN_FOR_ORDERS'],oldEnv=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
    const address=(await sql("INSERT INTO addresses(user_id,recipient,cep,street,number,neighborhood,city,state) VALUES($1,'QA','00000000','QA','1','QA','QA','SP') RETURNING id",[m.admin])).rows[0].id;
+   // The QA clone contains historical order numbers but its sequence is independent.
+   // Align only this isolated fixture sequence before inserting simulated orders.
+   await transaction(async c=>{
+    await c.query('LOCK TABLE orders IN SHARE ROW EXCLUSIVE MODE');
+    const seq=(await c.query("SELECT pg_get_serial_sequence('orders','order_number') AS name")).rows[0].name;
+    assert.ok(seq,'QA order sequence not found');
+    await c.query("SELECT setval($1::regclass,GREATEST(COALESCE((SELECT max(order_number) FROM orders),1),COALESCE(pg_sequence_last_value($1::regclass),1)),true)",[seq]);
+   });
    let sent,paid,providerCalls=0;
    try{
     Object.assign(process.env,{SITE_URL:'https://qa.example.invalid',INFINITEPAY_API_KEY:'inchk_qa_synthetic_only_12345',INFINITEPAY_HANDLE:'qa-synthetic',INFINITEPAY_CHECKOUT_ENABLED:'true',STORE_OPEN_FOR_ORDERS:'true'});
