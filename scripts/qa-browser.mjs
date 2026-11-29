@@ -47,7 +47,7 @@ function fixture(path,url,role){
  if(path==='admin/supplier-integrations')return {integrations:[{supplier_id:sid,draft:config,draft_version:1,tested_version:1,active_version:1,enabled:true,variables:[{name:'VELLOR_SUPPLIER_33333333333343338333333333333333_API_KEY',configured:true},{name:'VELLOR_SUPPLIER_33333333333343338333333333333333_WEBHOOK_SECRET',configured:false}]}],gemini:{configured:false,variables:['VELLOR_GEMINI_FREE_API_KEY','VELLOR_GEMINI_FREE_CONFIRMED','VELLOR_GEMINI_FREE_RPM','VELLOR_GEMINI_FREE_RPD','VELLOR_GEMINI_FREE_TPM']}};
  if(path==='admin/supplier-integrations/sync')return {created:0,updated:0,unchanged:1,failed:0,providers:[]};
  if(path==='suppliers/dashboard')return {revision:'qa1',user,supplier,products:[v],categories:cats,listings:[],orders:[],notifications:[],pix_account:null};
- return {items:[],requests:[],notifications:[],campaigns:[],threads:[],messages:[],settings:[],products:[],orders:[],categories:cats};
+ return {items:[],requests:[],notifications:[],campaigns:[],reminders:[],threads:[],messages:[],settings:[],products:[],orders:[],categories:cats};
 }
 async function inspect(page,screen,width){
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(100);
@@ -63,7 +63,7 @@ async function inspect(page,screen,width){
    if(el.matches('h1,h2,h3,p,label')&&parseFloat(s.lineHeight)>0&&parseFloat(s.lineHeight)<parseFloat(s.fontSize))issues.push('line-height below font size: '+label(el));
   }
   for(const field of [...document.querySelectorAll('.field,.filter-col')].filter(visible)){const a=field.querySelector(':scope > label'),b=field.querySelector(':scope > input:not([type=checkbox]),:scope > select,:scope > textarea');if(a&&b&&visible(a)&&visible(b)){const r=rect(a),s=rect(b);const gap=s.top-r.bottom;if(gap<-1&&Math.min(r.right,s.right)-Math.max(r.left,s.left)>2)issues.push('label/control overlap: '+label(a));measure.push(gap);}}
-  const parents=[...document.querySelectorAll('.card-meta,.detail-info,.modal-actions,.flexrow,.rowitems,.formgrid,.navtabs,.filters-row,.vll-catalog-heading,.app-admin-heading,.cart-summary,.card')].filter(visible);
+  const parents=[...document.querySelectorAll('.card-meta,.detail-info,.detail-heading-row,.modal-actions,.flexrow,.rowitems,.formgrid,.navtabs,.filters-row,.vll-catalog-heading,.app-admin-heading,.cart-summary,.card')].filter(visible);
   for(const p of parents){const children=[...p.children].filter(el=>visible(el)&&!['absolute','fixed'].includes(getComputedStyle(el).position)&&getComputedStyle(el).display!=='contents'&&!el.matches('script,style,svg'));for(let i=0;i<children.length;i++)for(let j=i+1;j<children.length;j++){const a=children[i],b=children[j];if(a.matches('.spacer')||b.matches('.spacer'))continue;const r=rect(a),s=rect(b),x=Math.min(r.right,s.right)-Math.max(r.left,s.left),y=Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top);if(x>3&&y>3)issues.push('sibling overlap '+Math.round(x)+'x'+Math.round(y)+': '+label(a)+' / '+label(b));}}
   return {issues:[...new Set(issues)].slice(0,24),controls:controls.length,fields:measure.length,minLabelGap:measure.length?Math.round(Math.min(...measure)*10)/10:null,scrollWidth:doc.scrollWidth};
  });
@@ -72,11 +72,11 @@ async function inspect(page,screen,width){
 }
 try{
  for(let i=0;i<40;i++){try{if((await fetch(origin)).ok)break}catch{}if(i===39)throw Error('Compiled Next server did not start');await delay(250)}
- browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
  for(const width of widths){
+  browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});let role='guest';
   await ctx.route('**/*',async r=>{const url=new URL(r.request().url());if(url.origin!==origin){await r.abort();return;}if(url.pathname.startsWith('/api/')){const path=url.pathname.slice(5);if(/infinitepay\/checkout-create|payout|refund|cancel-order|payment-confirm/.test(path)){await r.abort();throw Error('Financial request forbidden in QA');}await r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fixture(path,url,role))});return;}await r.continue();});
-  const page=await ctx.newPage();page.on('pageerror',e=>crashes.push({width,url:page.url(),message:e.message.slice(0,200)}));
+  const page=await ctx.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>{const error={width,url:page.url(),message:e.message.slice(0,200)};crashes.push(error);console.log('[browser.qa] PAGEERROR '+JSON.stringify(error))});
   try{
    await page.goto(origin);await page.locator('#grid .card').first().waitFor({timeout:15000});assert.equal(await page.locator('#grid .card').count(),84);
    await inspect(page,'home',width);
@@ -86,15 +86,15 @@ try{
    await page.locator('#modal-size').selectOption('M');await page.locator('[data-vellor-action="add"]').click();await page.locator('#cart-page:not([hidden])').waitFor();await inspect(page,'carrinho',width);
    role='customer';await page.goto(origin+'/finalizar');await page.locator('#recipient-cpf').waitFor();await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.waitForTimeout(600);await inspect(page,'checkout',width);
    await page.goto(origin+'/conta');await page.getByRole('heading',{name:'Minha conta',exact:true}).waitFor();await page.waitForTimeout(250);await inspect(page,'minha-conta',width);
-   role='admin';await page.goto(origin+'/admin');await page.locator('.admincontent').waitFor();await page.waitForTimeout(300);await inspect(page,'adm-dashboard',width);
+   role='admin';await page.goto(origin+'/admin');await page.getByRole('heading',{name:'Visão geral',exact:true}).waitFor();await page.waitForTimeout(300);await page.locator('.sidebar button').filter({hasText:'Produtos'}).waitFor();await inspect(page,'adm-dashboard',width);
    await page.locator('.sidebar button').filter({hasText:'Produtos'}).click();await page.getByRole('button',{name:'Novo produto'}).waitFor();await page.waitForTimeout(250);await inspect(page,'adm-produtos',width);
    await page.getByRole('button',{name:'Novo produto'}).click();await page.locator('legend').filter({hasText:'Imagem de destaque na vitrine'}).waitFor();await inspect(page,'adm-cadastro',width);
    await page.getByRole('button',{name:'Pendentes',exact:true}).click();await page.getByRole('button',{name:'IMPORTAR PRODUTOS'}).waitFor();await inspect(page,'adm-pendentes',width);
    await page.locator('.sidebar button').filter({hasText:'Pedidos'}).click();await page.getByRole('heading',{name:'Todos os pedidos'}).waitFor();await page.waitForTimeout(200);await inspect(page,'adm-pedidos',width);
    await page.goto(origin+'/admin/fornecedores');await page.getByRole('button',{name:'Configurar API'}).click();await page.locator('#api-supplier').selectOption(sid);await page.locator('#api-base_url').waitFor();await inspect(page,'adm-integracoes',width);
    role='supplier';await page.goto(origin+'/fornecedor');await page.getByRole('heading',{name:'Portal do fornecedor'}).waitFor();await page.getByText('Disponibilidade dos produtos aprovados',{exact:true}).waitFor();await inspect(page,'fornecedor',width);
-  }catch(e){issues.push({width,screen:'flow',issue:String(e.message).slice(0,500)});console.log('[browser.qa] flow failed '+width+' '+String(e.message).slice(0,500))}
-  finally{await ctx.close()}
+  }catch(e){issues.push({width,screen:'flow',issue:String(e.message).slice(0,500)});console.log('[browser.qa] flow failed '+width+' '+String(e.message).slice(0,500));console.log('[browser.qa] page text '+(await page.locator('body').innerText({timeout:1000}).catch(()=>'' )).slice(0,350))}
+  finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null}
  }
  console.log('[browser.qa] SUMMARY '+JSON.stringify({screens:results.length,widths,issues:issues.length,pageErrors:crashes.length,examples:issues.slice(0,25),crashes:crashes.slice(0,10)}));
  if(issues.length||crashes.length||results.length!==widths.length*12)process.exitCode=1;
