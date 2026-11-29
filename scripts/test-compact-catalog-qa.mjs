@@ -63,24 +63,45 @@ try{
    await page.getByRole('textbox',{name:'Nome do produto',exact:true}).fill(name);
    const dept=role==='admin'?page.locator('#product-department'):page.locator('#listing-department');await dept.selectOption('masculino');
    // CategoryPicker uses a two-level selector. Choose known category by its option values.
+   const clothing=(await sql("SELECT id FROM categories WHERE slug='vestuario' AND active")).rows[0];assert.ok(clothing);
+   await page.getByLabel('Categoria principal',{exact:true}).selectOption(clothing.id);
+   await grid.getByRole('button',{name:'Preto',exact:true}).click();
+   await grid.getByRole('button',{name:'Branco',exact:true}).click();
+   const blackClothes=page.getByRole('group',{name:'Disponibilidade — Preto',exact:true}),whiteClothes=page.getByRole('group',{name:'Disponibilidade — Branco',exact:true});
+   await blackClothes.getByRole('button',{name:'Preto P — Indisponível',exact:true}).click();
+   await whiteClothes.getByRole('button',{name:'Branco G — Indisponível',exact:true}).click();
+   assert.equal(await blackClothes.getByRole('button',{name:'Preto G — Indisponível',exact:true}).getAttribute('aria-pressed'),'false');
+   assert.equal(await whiteClothes.getByRole('button',{name:'Branco P — Indisponível',exact:true}).getAttribute('aria-pressed'),'false');
+   await grid.getByRole('button',{name:'Preto',exact:true}).click();await grid.getByRole('button',{name:'Branco',exact:true}).click();
+   await grid.getByRole('button',{name:'Sem variação de cor',exact:true}).click();
+   assert.equal(await page.locator('[data-color-group]').count(),1);assert.equal(await page.locator('input[type=file]').count(),2);
+   await grid.getByRole('button',{name:'Sem variação de cor',exact:true}).click();assert.equal(await page.locator('[data-color-group]').count(),0);
    const cats=(await sql('SELECT id,name,parent_id FROM categories WHERE id=$1',[m.category_id])).rows[0];
    const parent=String(cats.parent_id||cats.id),child=String(cats.id);
    const selectParent=page.locator('select').filter({has:page.locator('option[value="'+parent+'"]')}).first();await selectParent.selectOption(parent);
    if(parent!==child){const sub=page.locator('select').filter({has:page.locator('option[value="'+child+'"]')}).last();await sub.selectOption(child);}
    if(role==='admin'){const supplierName=(await sql('SELECT business_name FROM suppliers WHERE id=$1',[m.supplier_id])).rows[0].business_name;await page.getByRole('combobox',{name:'Fornecedor'}).click();await page.getByRole('option',{name:supplierName,exact:true}).click();}
-   await grid.getByRole('button',{name:'Preto',exact:true}).click();await grid.getByRole('button',{name:'Azul',exact:true}).click();
-   const sizes=page.getByRole('group',{name:'Selecionar vários tamanhos'});await sizes.getByRole('button',{name:'39',exact:true}).click();await sizes.getByRole('button',{name:'40',exact:true}).click();await page.getByRole('button',{name:'Gerar 4 variações'}).click();
-   const panel=page.locator('[data-grouped-variants]');assert.equal(await panel.locator('[data-color-group]').count(),2);assert.equal(await panel.locator('input[type=file]').count(),2);assert.equal(await panel.locator('input[inputmode=decimal]:visible').count(),role==='admin'?2:1);
+   assert.equal(await grid.getByRole('button').count(),22);for(const color of ['Chumbo','Azul-marinho','Verde-militar','Estampado','Multicolorido'])assert.equal(await grid.getByRole('button',{name:color,exact:true}).count(),1);
+   assert.equal(await page.locator('[data-color-group]').count(),0);await grid.getByRole('button',{name:'Preto',exact:true}).click();assert.equal(await page.locator('[data-color-group]').count(),1);await grid.getByRole('button',{name:'Azul',exact:true}).click();assert.equal(await page.locator('[data-color-group]').count(),2);
+   assert.equal(await page.getByRole('group',{name:'Selecionar vários tamanhos'}).count(),0);assert.equal(await page.getByRole('button',{name:/^Gerar .*variações$/}).count(),0);
+   const preto=page.getByRole('group',{name:'Disponibilidade — Preto',exact:true}),azul=page.getByRole('group',{name:'Disponibilidade — Azul',exact:true});
+   await preto.getByRole('button',{name:'Preto 39 — Indisponível',exact:true}).click();await preto.getByRole('button',{name:'Preto 40 — Indisponível',exact:true}).click();
+   await azul.getByRole('button',{name:'Azul 41 — Indisponível',exact:true}).click();await azul.getByRole('button',{name:'Azul 42 — Indisponível',exact:true}).click();
+   assert.equal(await azul.getByRole('button',{name:'Azul 39 — Indisponível',exact:true}).getAttribute('aria-pressed'),'false');assert.equal(await preto.getByRole('button',{name:'Preto 41 — Indisponível',exact:true}).getAttribute('aria-pressed'),'false');
+   assert.equal(await page.locator('input[type=file]').count(),4);
+   const panel=page.locator('[data-grouped-variants]');assert.equal(await panel.locator('[data-color-group]').count(),2);assert.equal(await panel.locator('input[type=file]').count(),4);assert.equal(await panel.locator('input[inputmode=decimal]:visible').count(),role==='admin'?2:1);
    const cost=role==='admin'?'Preço de custo (R$)':'Preço do fornecedor (R$)';
    await panel.getByRole('textbox',{name:cost+' — Todas as variações',exact:true}).fill('60,00');
-   if(role==='admin')await panel.getByRole('textbox',{name:'Preço de venda (R$) — Todas as variações',exact:true}).fill('100,00');
+   if(role==='admin'){const sale=panel.getByRole('textbox',{name:'Preço de venda (R$) — Todas as variações',exact:true});assert.equal(await sale.getAttribute('placeholder'),'120,00');assert.equal(await sale.inputValue(),'');await sale.fill('100,00');const costInput=panel.getByRole('textbox',{name:cost+' — Todas as variações',exact:true});await costInput.fill('50,25');assert.equal(await sale.getAttribute('placeholder'),'100,50');assert.equal(await sale.inputValue(),'100,00');await costInput.fill('60,00');}
    await panel.getByRole('button',{name:'Preço por variação',exact:true}).click();
    await panel.getByRole('textbox',{name:cost+' — Azul',exact:true}).fill('65,00');
-   if(role==='admin')await panel.getByRole('textbox',{name:'Preço de venda (R$) — Azul',exact:true}).fill('110,00');
+   if(role==='admin'){const sale=panel.getByRole('textbox',{name:'Preço de venda (R$) — Azul',exact:true}),blackSale=panel.getByRole('textbox',{name:'Preço de venda (R$) — Preto',exact:true});assert.equal(await sale.getAttribute('placeholder'),'130,00');assert.equal(await blackSale.getAttribute('placeholder'),'120,00');await sale.fill('');assert.equal(await sale.inputValue(),'');await sale.fill('110,00');}
    const file={name:'qa.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=','base64')};
    await panel.getByLabel('Adicionar foto — Preto',{exact:true}).setInputFiles(file);await panel.getByAltText('Foto — Preto',{exact:true}).waitFor({state:'visible'});
    await panel.getByLabel('Adicionar foto — Azul',{exact:true}).setInputFiles(file);await panel.getByAltText('Foto — Azul',{exact:true}).waitFor({state:'visible'});
-   assert.equal(uploadCount,2);
+   await panel.getByLabel('Adicionar verso — Preto',{exact:true}).setInputFiles(file);await panel.getByAltText('Verso — Preto',{exact:true}).waitFor({state:'visible'});
+   await panel.getByLabel('Adicionar verso — Azul',{exact:true}).setInputFiles(file);await panel.getByAltText('Verso — Azul',{exact:true}).waitFor({state:'visible'});
+   assert.equal(uploadCount,4);
    await panel.getByRole('button',{name:'Preto 40 — Disponível',exact:true}).click();assert.equal(await panel.getByRole('button',{name:'Preto 40 — Indisponível',exact:true}).getAttribute('aria-pressed'),'false');
    assert.equal(await panel.getByRole('button',{name:'Preto 39 — Disponível',exact:true}).getAttribute('aria-pressed'),'true');
    const box=await panel.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=viewport.width+1);
@@ -89,12 +110,15 @@ try{
    await page.getByRole('button',{name:role==='admin'?'Salvar produto':'Enviar para aprovação',exact:true}).click();
    const response=await request;assert.equal(response.status(),role==='admin'?200:201,JSON.stringify(await response.json()).slice(0,500));const saved=await response.json();
    const values=role==='admin'?(await sql('SELECT label,sizes,sku,primary_image_url AS image_url,supplier_cost_cents AS cost_cents,price_cents,supplier_available FROM product_variants WHERE product_id=$1',[saved.id])).rows:(await sql('SELECT variants FROM supplier_submissions WHERE id=$1',[saved.id])).rows[0].variants;
-   assert.equal(values.length,4);assert.equal(new Set(values.map(v=>v.sku)).size,4);for(const v of values){assert.equal(v.image_url,v.label==='Preto'?'https://example.invalid/qa-1.png':'https://example.invalid/qa-2.png');assert.equal(v.cost_cents,v.label==='Preto'?6000:6500);assert.equal(v.supplier_available,!(v.label==='Preto'&&v.sizes[0]==='40'));if(role==='admin')assert.equal(v.price_cents,v.label==='Preto'?10000:11000);}
-   console.log('[grouped.qa.visual]',JSON.stringify({role,viewport,groups:2,uploads:uploadCount,variants:values.length,gradient:actual}));
+   assert.equal(values.length,3);assert.equal(new Set(values.map(v=>v.sku)).size,3);assert.deepEqual(values.map(v=>v.label+' '+v.sizes[0]).sort(),['Azul 41','Azul 42','Preto 39']);for(const v of values){assert.equal(v.image_url,v.label==='Preto'?'https://example.invalid/qa-1.png':'https://example.invalid/qa-2.png');assert.equal(v.cost_cents,v.label==='Preto'?6000:6500);assert.equal(v.supplier_available,true);if(role==='admin')assert.equal(v.price_cents,v.label==='Preto'?10000:11000);}
+   if(role==='supplier')assert.ok(values.every(v=>v.back_image_url===(v.label==='Preto'?'https://example.invalid/qa-3.png':'https://example.invalid/qa-4.png')));
+   if(role==='admin'){const backs=(await sql("SELECT v.label,i.url FROM product_images i JOIN product_variants v ON v.id=i.variant_id WHERE i.product_id=$1 AND i.alt='VELLOR:VERSO'",[saved.id])).rows;assert.equal(backs.length,3);assert.ok(backs.every(v=>v.url===(v.label==='Preto'?'https://example.invalid/qa-3.png':'https://example.invalid/qa-4.png')));}
+   if(role==='admin'){const cover=(await sql('SELECT url FROM product_images WHERE product_id=$1 AND variant_id IS NULL ORDER BY sort_order,created_at DESC LIMIT 1',[saved.id])).rows[0];assert.equal(cover?.url,'https://example.invalid/qa-1.png');const product=(await sql('SELECT slug FROM products WHERE id=$1',[saved.id])).rows[0];const cat=await(await fetch(base+'/api/catalog?slug='+product.slug)).json();assert.ok(cat.products.every(v=>v.model_cover_url===cover.url));}
+   console.log('[grouped.qa.visual]',JSON.stringify({role,viewport,groups:2,uploads:uploadCount,variants:values.length,clothingIndependent:true,singlePhoto:true,gradient:actual}));
    await ctx.close();
   }
  }
- console.log('[grouped.qa] PASS desktop/mobile both roles, unique/color prices, one image per color, independent size availability, four preserved SKUs and real saves');
+ console.log('[grouped.qa] PASS desktop/mobile both roles, unique/color prices, front and back per color, independent size availability, independent color-size selection and real saves');
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const ctx=await browser.newContext({viewport,deviceScaleFactor:1});
   await ctx.addCookies([{name:'pg_goston_sid',value:tokens.admin,url:base,httpOnly:true,sameSite:'Lax'}]);
@@ -109,10 +133,10 @@ try{
   await heading.waitFor({state:'visible'});
   const card=heading.locator('xpath=../..');
   const groups=card.locator('[data-color-group]');
-  assert.equal(await groups.count(),2);
+  assert.equal(await groups.count(),2);assert.equal(await card.getByAltText('Verso — Preto',{exact:true}).count(),1);assert.equal(await card.getByAltText('Verso — Azul',{exact:true}).count(),1);
   const black=groups.filter({has:page.getByText('Preto',{exact:true})});
   const blue=groups.filter({has:page.getByText('Azul',{exact:true})});
-  assert.equal(await black.getByText('Indisponível',{exact:true}).count(),1);
+  assert.equal(await black.getByText('Indisponível',{exact:true}).count(),0);assert.equal(await black.getByText('Disponível',{exact:true}).count(),1);
   assert.equal(await blue.getByText('Disponível',{exact:true}).count(),2);
   const mode=card.getByRole('button',{name:'Preço único',exact:true});
   await mode.waitFor({state:'visible'});
@@ -129,10 +153,24 @@ try{
   const r=await response;assert.equal(r.status(),200,JSON.stringify(await r.json()).slice(0,400));
   const product=(await sql('SELECT id,slug FROM products WHERE name=$1',[name])).rows[0];assert.ok(product);
   const rows=(await sql('SELECT label,sizes,sku,price_cents,supplier_cost_cents,primary_image_url,supplier_available FROM product_variants WHERE product_id=$1',[product.id])).rows;
-  assert.equal(rows.length,4);assert.equal(new Set(rows.map(v=>v.sku)).size,4);
-  for(const v of rows){assert.equal(v.price_cents,v.label==='Preto'?10000:11000);assert.equal(v.supplier_cost_cents,v.label==='Preto'?6000:6500);assert.equal(v.primary_image_url,v.label==='Preto'?'https://example.invalid/qa-1.png':'https://example.invalid/qa-2.png');assert.equal(v.supplier_available,!(v.label==='Preto'&&v.sizes[0]==='40'));}
+  assert.equal(rows.length,3);assert.equal(new Set(rows.map(v=>v.sku)).size,3);assert.deepEqual(rows.map(v=>v.label+' '+v.sizes[0]).sort(),['Azul 41','Azul 42','Preto 39']);
+  for(const v of rows){assert.equal(v.price_cents,v.label==='Preto'?10000:11000);assert.equal(v.supplier_cost_cents,v.label==='Preto'?6000:6500);assert.equal(v.primary_image_url,v.label==='Preto'?'https://example.invalid/qa-1.png':'https://example.invalid/qa-2.png');assert.equal(v.supplier_available,true);}
   const catalog=await(await fetch(base+'/api/catalog?slug='+product.slug)).json();
-  assert.equal(catalog.products.length,3);assert.equal(new Set(catalog.products.map(v=>v.slug)).size,1);
+  assert.equal(catalog.products.length,3);assert.equal(new Set(catalog.products.map(v=>v.slug)).size,1);assert.ok(catalog.products.every(v=>v.model_cover_url==='https://example.invalid/qa-1.png'));assert.ok(catalog.products.every(v=>v.back_image_url===(v.variant==='Preto'?'https://example.invalid/qa-3.png':'https://example.invalid/qa-4.png')));
+  const shop=await ctx.newPage();await shop.route('https://example.invalid/**',route=>route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=','base64')}));
+  await shop.goto(base+'/produtos',{waitUntil:'domcontentloaded'});
+  const item=shop.locator('.card').filter({has:shop.getByText(name,{exact:true})});
+  await item.waitFor({state:'visible'});
+  const front=item.locator('.photo img:not(.vellor-back-photo)'),back=item.locator('.vellor-back-photo');
+  await back.scrollIntoViewIfNeeded();await shop.waitForFunction(el=>el.classList.contains('back-loaded'),await back.elementHandle());
+  assert.equal(await front.getAttribute('src'),'https://example.invalid/qa-1.png');assert.equal(await back.getAttribute('src'),'https://example.invalid/qa-3.png');
+  if(viewport.width>760){await item.locator('.photo-wrap').hover();await shop.waitForFunction(el=>Number(getComputedStyle(el).opacity)===1,await back.elementHandle());}
+  else {await item.locator('.photo').evaluate(el=>{const t=(x)=>new Touch({identifier:1,target:el,clientX:x,clientY:100});el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[t(100)]}));el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[t(30)]}));});assert.equal(await item.locator('.photo').evaluate(el=>el.classList.contains('show-back')),true);}
+  await item.getByRole('button',{name:'Ver detalhes',exact:false}).click();
+  await shop.locator('#detail .detail-gallery button[title="Verso"]').click();assert.equal(await shop.locator('#detail .detail-photo img').getAttribute('src'),'https://example.invalid/qa-3.png');
+  await shop.locator('#detail').getByRole('button',{name:'Azul',exact:true}).click();assert.equal(await shop.locator('#detail .detail-photo img').getAttribute('src'),'https://example.invalid/qa-2.png');
+  await shop.locator('#detail .detail-gallery button[title="Verso"]').click();assert.equal(await shop.locator('#detail .detail-photo img').getAttribute('src'),'https://example.invalid/qa-4.png');await shop.close();
+  console.log('[front.back.qa] PASS card cover, hover/swipe and selected color, viewport='+viewport.width);
   console.log('[grouped.qa.review]',JSON.stringify({viewport,groups:2,variants:rows.length,publicModelCount:1,gradient}));
   await ctx.close();
  }
@@ -150,22 +188,25 @@ try{
    await page.locator('select').filter({has:page.locator('option[value="'+watchCat.parent_id+'"]')}).first().selectOption(watchCat.parent_id);
    await page.locator('select').filter({has:page.locator('option[value="'+watchCat.id+'"]')}).last().selectOption(watchCat.id);
    if(role==='admin'){const supplierName=(await sql('SELECT business_name FROM suppliers WHERE id=$1',[m.supplier_id])).rows[0].business_name;await page.getByRole('combobox',{name:'Fornecedor'}).click();await page.getByRole('option',{name:supplierName,exact:true}).click();}
-   const colors=page.getByRole('group',{name:'Selecionar várias cores'});await colors.getByRole('button',{name:'Prata',exact:true}).click();await colors.getByRole('button',{name:'Dourado',exact:true}).click();
+   const colors=page.getByRole('group',{name:'Selecionar várias cores'});await colors.getByRole('button',{name:'Prata / Preto',exact:true}).click();await colors.getByRole('button',{name:'Dourado / Azul',exact:true}).click();
+   assert.equal(await colors.getByRole('button').count(),27);
+   assert.equal(await colors.getByText('Cores únicas',{exact:true}).count(),1);assert.equal(await colors.getByText('Combinações de cores',{exact:true}).count(),1);
+   for(const name of ['Prata / Preto','Dourado / Azul']){const button=colors.getByRole('button',{name,exact:true});const swatch=button.locator('.vll-color-swatch');assert.match(await swatch.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);const box=await button.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=viewport.width+1);}
    assert.equal(await page.getByRole('group',{name:'Selecionar vários tamanhos'}).count(),0);
    assert.equal(await page.getByRole('textbox',{name:'Outro tamanho',exact:true}).count(),0);
-   assert.equal(await colors.getByRole('button',{name:'Prata',exact:true}).evaluate(el=>getComputedStyle(el).backgroundImage),'none');
-   await page.getByRole('button',{name:'Gerar 2 variações',exact:true}).click();
+   assert.equal(await colors.getByRole('button',{name:'Prata / Preto',exact:true}).evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+   assert.equal(await page.getByRole('button',{name:/^Gerar .*variações$/}).count(),0);
    const panel=page.locator('[data-grouped-variants]');assert.equal(await panel.locator('[data-color-group]').count(),2);
-   assert.equal(await panel.getByRole('button',{name:'Prata Único — Disponível',exact:true}).count(),1);
-   assert.equal(await panel.getByRole('button',{name:'Dourado Único — Disponível',exact:true}).count(),1);
-   assert.equal(await panel.locator('input[type=file]').count(),2);assert.equal(await panel.getByText('URL da imagem (opcional)',{exact:true}).count(),0);
+   assert.equal(await panel.getByRole('button',{name:'Prata / Preto Único — Disponível',exact:true}).count(),1);
+   assert.equal(await panel.getByRole('button',{name:'Dourado / Azul Único — Disponível',exact:true}).count(),1);
+   assert.equal(await panel.locator('input[type=file]').count(),4);assert.equal(await panel.getByText('URL da imagem (opcional)',{exact:true}).count(),0);
    const cost=role==='admin'?'Preço de custo (R$)':'Preço do fornecedor (R$)';
    await panel.getByRole('textbox',{name:cost+' — Todas as variações',exact:true}).fill('70,00');
    if(role==='admin')await panel.getByRole('textbox',{name:'Preço de venda (R$) — Todas as variações',exact:true}).fill('125,00');
    // A fixture upload verifies the existing handler without using production storage.
    const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=','base64');
    await page.route('**/api/'+(role==='admin'?'admin':'suppliers')+'/upload',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({url:'/product-images/sem-foto.svg'})}));
-   for(const color of ['Prata','Dourado']){await panel.getByLabel('Adicionar foto — '+color,{exact:true}).setInputFiles({name:'qa.png',mimeType:'image/png',buffer:png});await panel.getByAltText('Foto — '+color,{exact:true}).waitFor({state:'visible'});}
+   for(const color of ['Prata / Preto','Dourado / Azul']){await panel.getByLabel('Adicionar foto — '+color,{exact:true}).setInputFiles({name:'qa.png',mimeType:'image/png',buffer:png});await panel.getByAltText('Foto — '+color,{exact:true}).waitFor({state:'visible'});}
    const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith(role==='admin'?'/api/admin/product-listing':'/api/suppliers/submit'));
    await page.getByRole('button',{name:role==='admin'?'Salvar produto':'Enviar para aprovação',exact:true}).click();
    const r=await response;assert.equal(r.status(),role==='admin'?200:201,JSON.stringify(await r.json()).slice(0,500));const saved=await r.json();
@@ -173,7 +214,7 @@ try{
    assert.equal(values.length,2);assert.ok(values.every(v=>v.sizes.length===1&&v.sizes[0]==='ÚNICO'));
    let product=role==='admin'?(await sql('SELECT id,slug FROM products WHERE id=$1',[saved.id])).rows[0]:null;
    if(role==='supplier'){await reviewSupplierListing(admin,{id:saved.id,revision:saved.revision,decision:'approved',prices:Object.fromEntries(values.map(v=>[v.sku,12500]))});product=(await sql('SELECT id,slug FROM products WHERE name=$1',[name])).rows[0];}
-   const catalog=await(await fetch(base+'/api/catalog?slug='+product.slug)).json();assert.equal(catalog.products.length,2);assert.equal(new Set(catalog.products.map(v=>v.slug)).size,1);
+   const catalog=await(await fetch(base+'/api/catalog?slug='+product.slug)).json();assert.equal(catalog.products.length,2);assert.equal(new Set(catalog.products.map(v=>v.slug)).size,1);assert.ok(catalog.products.every(v=>!v.back_image_url));
    const quote=await quoteCart([{sku:values[0].sku,size:'ÚNICO',qty:1}]);assert.equal(quote.total_cents,12500);
    console.log('[compact.qa.watch]',JSON.stringify({role,viewport,colors:values.map(v=>v.label),sizes:values.map(v=>v.sizes),publicModels:1,quote:quote.total_cents}));
    await ctx.close();
