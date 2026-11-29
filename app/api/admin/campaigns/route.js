@@ -1,11 +1,23 @@
 import {sql,transaction,auditTx} from '@/lib/db';import {requireRole} from '@/lib/auth';import {ok,fail,ensure,body,originGuard,uuid,HttpError} from '@/lib/http';import {THEMES,validCampaign,calendarReminders,FEE_BUFFER_BPS} from '@/lib/campaigns.mjs';import {CATALOG_FROM,CATALOG_WHERE} from '@/lib/catalog-query.mjs';import {promotionalPrice} from '@/lib/campaign-pricing.mjs';
+import {QUANTITY_RULE_KEY,readQuantityRule,parseQuantityRule} from '@/lib/quantity-discount.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(req){try{const u=await requireRole(req,['admin','super_admin']);const campaigns=(await sql('SELECT * FROM store_campaigns WHERE enabled AND starts_at<=now() AND ends_at>now() ORDER BY updated_at DESC,id DESC')).rows.map(c=>({...c,enabled:c.enabled&&new Date(c.starts_at)<=new Date()&&new Date(c.ends_at)>new Date()}));const decisions=(await sql('SELECT * FROM campaign_reminder_decisions WHERE user_id=$1',[u.id])).rows;
  const reminders=calendarReminders().filter(e=>!decisions.some(d=>d.theme===e.id&&d.event_year===e.year&&(d.decision==='ignore'||(d.stage===e.stage&&Date.now()-Date.parse(d.updated_at)<2*86400000)))&&!campaigns.some(c=>c.theme===e.id&&c.enabled));
  const products=(await sql("SELECT p.id,p.name,p.department,array_agg(v.sku ORDER BY v.sku) skus FROM products p JOIN product_variants v ON v.product_id=p.id WHERE p.launch_archived_at IS NULL AND p.active AND NOT p.hidden GROUP BY p.id ORDER BY p.name,p.id LIMIT 5000")).rows;
- return ok({campaigns,reminders,products,fee_buffer_bps:FEE_BUFFER_BPS,pix_ready:true,activation_mode:'manual'});
+ const quantity_discount=await readQuantityRule(sql);
+ return ok({campaigns,reminders,products,quantity_discount,fee_buffer_bps:FEE_BUFFER_BPS,pix_ready:true,activation_mode:'manual'});
 }catch(e){return fail(e)}}
 export async function POST(req){try{originGuard(req);const u=await requireRole(req,['admin','super_admin']);const x=await body(req);
+ if(x.action==='quantity_discount'){
+  let rule;try{rule=parseQuantityRule(x.rule)}catch(e){throw new HttpError(400,e.message)}
+  return ok(await transaction(async c=>{
+   await c.query('SELECT pg_advisory_xact_lock(8033340)');
+   if(rule.scope==='products'&&rule.product_ids.length){const p=await c.query('SELECT id FROM products WHERE id=ANY($1::uuid[]) AND launch_archived_at IS NULL',[rule.product_ids]);ensure(p.rowCount===rule.product_ids.length,'Há produtos inválidos na promoção.');}
+   const before=await readQuantityRule((q,p)=>c.query(q,p));
+   await c.query('INSERT INTO store_settings(key,value,sensitive,updated_by) VALUES($1,$2,false,$3) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_by=excluded.updated_by,updated_at=now()',[QUANTITY_RULE_KEY,JSON.stringify(rule),u.id]);
+   await auditTx(c,u.id,'quantity_discount.save','setting',QUANTITY_RULE_KEY,before,rule);return {saved:true,quantity_discount:rule};
+  }));
+ }
  if(x.action==='reminder'){ensure(Object.hasOwn(THEMES,x.theme)&&Number.isInteger(x.year)&&['later','ignore'].includes(x.decision)&&['month','week'].includes(x.stage),'Lembrete inválido.');ensure(calendarReminders().some(r=>r.id===x.theme&&r.year===x.year&&r.stage===x.stage),'Lembrete indisponível.');await sql("INSERT INTO campaign_reminder_decisions(user_id,theme,event_year,decision,stage) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,theme,event_year) DO UPDATE SET decision=excluded.decision,stage=excluded.stage,updated_at=now()",[u.id,x.theme,x.year,x.decision,x.stage]);return ok({saved:true})}
  if(x.action==='disable'){ensure(uuid(x.id),'Campanha inválida.');return ok(await transaction(async c=>{await c.query('SELECT pg_advisory_xact_lock(8033340)');const old=(await c.query('SELECT * FROM store_campaigns WHERE id=$1 FOR UPDATE',[x.id])).rows[0];ensure(old,'Campanha não encontrada.',404);const rows=x.theme===old.theme?(await c.query('SELECT * FROM store_campaigns WHERE theme=$1 AND (enabled OR id=$2) FOR UPDATE',[old.theme,x.id])).rows:[old];for(const row of rows){await c.query('UPDATE store_campaigns SET enabled=false,updated_by=$2,updated_at=now() WHERE id=$1',[row.id,u.id]);await auditTx(c,u.id,'campaign.disable','campaign',row.id,row,{enabled:false});}return {saved:true}}))}
  let v;try{v=validCampaign(x)}catch(e){throw new HttpError(400,e.message)}
