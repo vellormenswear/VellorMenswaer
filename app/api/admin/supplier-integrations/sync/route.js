@@ -9,5 +9,5 @@ export async function POST(req){try{
  const exists=(await sql("SELECT to_regclass('public.supplier_api_integrations') AS tbl")).rows[0]?.tbl;
  const other=exists?(await sql("SELECT i.supplier_id AS id,s.business_name AS name FROM supplier_api_integrations i JOIN suppliers s ON s.id=i.supplier_id WHERE i.enabled AND s.status='active' AND s.launch_archived_at IS NULL ORDER BY i.last_attempt_at NULLS FIRST")).rows:[];
  const all=[{name:'YouDraw',id:'youdraw'},...other];
- return ok(await syncProviders(all,p=>p.id==='youdraw'?syncYouDrawCatalog(()=>db().connect(),{force:input.manual===true}):syncSupplierApi(()=>db().connect(),p.id,{force:input.manual===true})));
+ return ok(await syncProviders(all,(p,deadline)=>p.id==='youdraw'?syncYouDrawCatalog(()=>db().connect(),{force:input.manual===true}):syncSupplierApi(()=>db().connect(),p.id,{force:input.manual===true,deadline})));
 }catch(e){return fail(e)}}
