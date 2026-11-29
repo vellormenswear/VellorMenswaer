@@ -341,7 +341,7 @@ function checkQuote(){
   document.getElementById('cart-total').textContent=price(q.total_cents);
   document.getElementById('cart-discount').textContent='− '+price(q.discount_cents);
   discount.hidden=!q.discount_cents;
-  feedback.textContent=q.coupon?'Cupom '+q.coupon.code+' aplicado.':'Valores confirmados pelo servidor.';
+  feedback.textContent=q.coupon?'Cupom '+q.coupon.code+(q.coupon.card_only?' aplicado no cartão.':' aplicado.'):coupon&&q.discount_cents?'Cupom não aplicado; desconto por quantidade mais vantajoso.':'Valores confirmados pelo servidor.';
  }).catch(e=>{if(seq!==quoteSerial||location.hash!=='#carrinho')return;te('cart.quote.failed','QUOTE_UNAVAILABLE',e.message);discount.hidden=true;
   feedback.textContent=coupon?e.message:'Valores finais confirmados na próxima etapa.';
  });

@@ -51,3 +51,22 @@ test('validates settings, permits disabled draft and zero',()=>{
  assert.throws(()=>parseQuantityRule({...rule,min_qty:1.5}));
  assert.equal(parseQuantityRule({...rule,bps:0}).bps,0);
 });
+
+test('desconto zero legado preserva cupom, e o empate prefere quantidade',()=>{
+ const g=group('a',[item(id,4)]);
+ assert.equal(planQuantityDiscount([g],{...rule,enabled:false},0,true).kind,'coupon');
+ assert.equal(planQuantityDiscount([g],rule,3000).kind,'quantity');
+});
+test('provider payload, snapshot e conciliação preservam o maior desconto sem acumular',async()=>{
+ const {buildInfinitepayCheckout,verifiedInfinitepayPayment}=await import('../lib/infinitepay.mjs');
+ const {allocatePixDiscount}=await import('../lib/campaign-pricing.mjs');
+ const p=planQuantityDiscount([group('a',[item(id,4,6000)]),group('b',[item(other,2,7000)])],rule,1000);
+ const groups=p.groups.map(g=>({id:g.supplier_id,amount_cents:g.total,subtotal_cents:g.subtotal,supplier_amount_cents:g.cost,items_snapshot:JSON.parse(JSON.stringify(g.items))}));
+ const opts={batchId:id,site:'https://vellorwear.com.br',expiresAt:new Date(Date.now()+7200000).toISOString()};
+ const built=buildInfinitepayCheckout(groups,opts),pix=pixPlan(groups);
+ assert.equal(built.total_cents,45000-3000);assert.equal(built.total_cents-pix.floor,p.pix_total_cents);
+ assert.equal(built.payload.options.discounts.pix,pix.bps/100);
+ assert.equal([...allocatePixDiscount(pix,pix.floor).values()].reduce((s,n)=>s+n,0),pix.floor);
+ assert.equal(verifiedInfinitepayPayment({success:true,paid:true,amount:built.total_cents,paid_amount:p.pix_total_cents,capture_method:'pix'},built.total_cents,pix),true);
+ assert.equal(verifiedInfinitepayPayment({success:true,paid:true,amount:built.total_cents,paid_amount:p.pix_total_cents-3000,capture_method:'pix'},built.total_cents,pix),false);
+});

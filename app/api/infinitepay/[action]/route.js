@@ -95,7 +95,7 @@ export async function POST(req,{params}){try{
   g.items.push({...item,cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:v.preparation_days||2,delivery_days_min:v.delivery_days_min||5,delivery_days_max:v.delivery_days_max||15});
   g.subtotal+=item.line_cents;g.cost+=v.supplier_cost_cents*item.qty;grouped.set(v.supplier_id,g);
  }
- const plan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate));
+ const plan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
  const list=plan.groups;
  ensure(plan.discount_cents===quote.discount_cents&&plan.pix_total_cents===quote.pix_total_cents,'Desconto alterado. Atualize a cotação.',409);
  ensure(list.every(g=>g.total>g.cost&&(!g.items.some(i=>i.promotion_discount_cents>0)||promoGroupSafe(g.total,g.cost)))&&list.length<=20,'Valor insuficiente para os fornecedores e taxas.',409);
@@ -122,7 +122,7 @@ export async function POST(req,{params}){try{
    }
   }
   const freshRule=await readQuantityRule((q,p)=>c.query(q,p));
-  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon));
+  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
   ensure(quantityPlanSignature(plan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
   for(const g of list){
    const r=await c.query("INSERT INTO supplier_order_groups(checkout_batch_id,customer_id,recipient_snapshot,items_snapshot,subtotal_cents,discount_cents,coupon_id,coupon_code_snapshot,checkout_expires_at,supplier_id,amount_cents,supplier_amount_cents,marketplace_fee_cents,preparation_days,delivery_days_min,delivery_days_max) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '2 hours',$9,$10,$11,$12,$13,$14,$15) RETURNING id",
