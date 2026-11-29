@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';
 import {createYouDrawClient,YouDrawError} from '../lib/youdraw-client.mjs';
-import {youdrawShipping,normalizeRecipientCpf} from '../lib/youdraw-rules.mjs';
+import {youdrawShipping,normalizeRecipientCpf,configuredYouDrawFallback} from '../lib/youdraw-rules.mjs';
 import {verifyYouDrawWebhook,parseYouDrawDelivery} from '../lib/youdraw-webhook.mjs';
 test('YouDraw: free shipping at four, supplier freight remains payable',()=>{
  assert.deepEqual(youdrawShipping([{qty:3}],2300),{quantity:3,customer_shipping_cents:2300,supplier_shipping_cents:2300});
@@ -41,4 +41,20 @@ test('YouDraw: HMAC, timestamp and raw bytes',()=>{
  const headers=new Headers({'x-youdraw-event':'webhook.test','x-youdraw-delivery':'delivery','x-youdraw-timestamp':timestamp,'x-youdraw-signature':signature});
  assert.equal(parseYouDrawDelivery({rawBody,headers,secret,now}).delivery,'delivery');
  headers.set('x-youdraw-event','payment.paid');assert.throws(()=>parseYouDrawDelivery({rawBody,headers,secret,now}));
+});
+
+test('YouDraw: fallback is used only when actual freight is absent; supplier liability stays unknown',()=>{
+ const options={fallbackCents:1750}; // fixture, not a commercial tariff
+ assert.deepEqual(youdrawShipping([{qty:2}],null,options),{quantity:2,customer_shipping_cents:1750,supplier_shipping_cents:null});
+ assert.deepEqual(youdrawShipping([{qty:2}],undefined,options),{quantity:2,customer_shipping_cents:1750,supplier_shipping_cents:null});
+ assert.equal(youdrawShipping([{qty:2}],0,options).customer_shipping_cents,0);
+ assert.equal(youdrawShipping([{qty:2}],2100,options).customer_shipping_cents,2100);
+ assert.deepEqual(youdrawShipping([{qty:3},{qty:1}],null,options),{quantity:4,customer_shipping_cents:0,supplier_shipping_cents:null});
+ assert.deepEqual(youdrawShipping([{qty:3}],null,{fallbackCents:null}),{quantity:3,customer_shipping_cents:null,supplier_shipping_cents:null});
+ assert.throws(()=>youdrawShipping([{qty:2}],null,{fallbackCents:-1}));
+ assert.throws(()=>youdrawShipping([{qty:2}],NaN,options));
+});
+test('YouDraw: fixed customer tariff has no invented default',()=>{
+ assert.equal(configuredYouDrawFallback('1750'),1750);
+ for(const value of ['', '17.50','-1','NaN',' 1750','99999999999999999999',null])assert.equal(configuredYouDrawFallback(value),null);
 });
