@@ -2,6 +2,9 @@ import {sql,transaction,auditTx} from '@/lib/db';
 import {requireRole} from '@/lib/auth';
 import {ok,fail,originGuard,body,ensure,HttpError,uuid} from '@/lib/http';
 import {validateConfig,envNames} from '@/lib/supplier-api-config.mjs';
+import {publicHttpsUrl} from '@/lib/supplier-api-config.mjs';
+import {requestPublicJson} from '@/lib/supplier-api-transport.mjs';
+import {inspectOpenApi,suggestFromOpenApi} from '@/lib/supplier-openapi.mjs';
 import {inspectCatalog} from '@/lib/supplier-api-service.mjs';
 export const runtime='nodejs',dynamic='force-dynamic',maxDuration=60;
 const roles=['admin','super_admin'];
@@ -15,6 +18,11 @@ export async function GET(req){try{
 export async function POST(req){try{
  originGuard(req);const user=await requireRole(req,roles),x=await body(req,150000);ensure(uuid(x.supplier_id),'Fornecedor inválido.');
  const id=x.supplier_id;
+ if(x.action==='interpret'){
+  await eligible({query:sql},id);
+  try{const url=publicHttpsUrl(x.documentation_url);const schema=inspectOpenApi(await requestPublicJson(url));return ok({schema,suggestion:suggestFromOpenApi(schema)})}
+  catch(e){throw new HttpError(422,e.message)}
+ }
  if(x.action==='save'){
   let config;try{config=validateConfig(x.config)}catch(e){throw new HttpError(422,e.message)}
   return ok(await transaction(async c=>{
