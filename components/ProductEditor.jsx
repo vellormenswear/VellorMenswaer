@@ -1,6 +1,7 @@
 'use client';
 import {useState,useRef} from 'react';
 import CategoryPicker from '@/components/CategoryPicker';
+import {suggestCategory} from '@/lib/category-suggestion.mjs';
 import VariantOptions from '@/components/VariantOptions';
 import VariantGrid from '@/components/VariantGrid';
 import GroupedVariants from '@/components/GroupedVariants';
@@ -15,12 +16,13 @@ const blank=()=>({key:crypto.randomUUID(),label:'',cost:'',sale:'',stock:null,st
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function ProductEditor({initial,source,onClose,onSaved}){
  const apiSupplier=initial.integration_provider==='youdraw';
- const [p,setP]=useState(()=>({name:initial.name||'',description:initial.description||'',category_id:initial.category_id||'',department:initial.department||'',supplier_id:initial.supplier_id||'',slug:initial.slug||'',shipping:initial.shipping||'nacional',active:initial.active!==false,hidden:!!initial.hidden,...(initial.id?{id:initial.id}:{})}));
+ const [p,setP]=useState(()=>({name:initial.name||'',description:initial.description||'',category_id:initial.category_id||(!initial.id?suggestCategory(initial.name,source.categories||[]):''),department:initial.department||'',supplier_id:initial.supplier_id||'',slug:initial.slug||'',shipping:initial.shipping||'nacional',active:initial.active!==false,hidden:!!initial.hidden,...(initial.id?{id:initial.id}:{})}));
  const [photos]=useState(()=>[...new Set((source.images||[]).filter(i=>i.product_id===initial.id&&!i.variant_id).sort((a,b)=>a.sort_order-b.sort_order).map(i=>i.url))]);
  const [vars,setVars]=useState(()=>{const all=(source.variants||[]).filter(v=>v.product_id===initial.id);return all.length?all.map(v=>({...v,key:v.id,label:v.label,cost:centsToReais(v.supplier_cost_cents),sale:centsToReais(v.price_cents),...availabilityFields(v),image_url:v.primary_image_url||photos[0]||'',back_image_url:(source.images||[]).find(i=>i.product_id===initial.id&&i.variant_id===v.id&&i.alt==='VELLOR:VERSO')?.url||'',sizes:v.sizes||[]})):[]});
  const [search,setSearch]=useState(''),[searchOpen,setSearchOpen]=useState(false),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState('');
  const locked=busy||uploading,lock=useRef(false);
- const field=(k,v)=>setP(old=>({...old,[k]:v})),change=(key,patch)=>setVars(old=>old.map(v=>v.key===key?{...v,...patch}:v));
+ const categoryManual=useRef(Boolean(initial.id||initial.category_id));
+ const field=(k,v)=>{if(k==='category_id')categoryManual.current=true;setP(old=>({...old,[k]:v,...(k==='name'&&!categoryManual.current?{category_id:suggestCategory(v,source.categories||[])}:{})}));},change=(key,patch)=>setVars(old=>old.map(v=>v.key===key?{...v,...patch}:v));
  const suppliers=(source.suppliers||[]).filter(s=>!s.integration_provider||apiSupplier&&s.id===initial.supplier_id),selected=suppliers.find(s=>s.id===p.supplier_id),matches=filterSuppliers(suppliers,search,p.supplier_id);
  const root=variantRootSlug(source.categories||[],p.category_id);
  const options={root,limit:30,admin:true,fields:['cost','sale'],create:(seed)=>({...blank(),cost:seed?.cost||'',sale:seed?.sale||'',image_url:seed?.image_url||'',back_image_url:seed?.back_image_url||''})};

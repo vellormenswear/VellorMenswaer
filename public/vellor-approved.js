@@ -207,7 +207,7 @@ function campaignPixLabel(p){return typeof p.pix_price_brl==='number'&&Number.is
 function listingColors(group){return [...new Set(group.map(v=>v.variant))].map(color=>group.find(v=>v.variant===color&&v.sku===selected?.sku)||group.find(v=>v.variant===color));}
 function listingSizes(group,p){return [...new Set(group.filter(v=>v.variant===p.variant).flatMap(sizesFor))];}
 function changeListingSize(size){selectedSize=size;if(size){const target=groupFor(selected).find(v=>v.variant===selected.variant&&sizesFor(v).includes(size)&&available(v));if(target&&target.sku!==selected.sku){selected=target;renderModal();document.getElementById('modal-size')?.focus();}}window.VellorTrace?.event('product.size',{sku:selected.sku});}
-function renderModal(){const p=selected,group=groupFor(p),colors=listingColors(group),sizes=listingSizes(group,p),watchUnique=(p.parent_slug||p.category_slug)==='relogios'&&!['pulseiras-para-relogios','estojos-e-organizadores'].includes(p.category_slug)&&sizes.length===1&&String(sizes[0]).toUpperCase()==='ÚNICO';if(watchUnique)selectedSize=sizes[0];document.getElementById('detail').innerHTML=`<div class="detail-photo">${photo(p)}</div><div class="detail-info"><button type="button" class="close-btn modal-close" data-vellor-action="product-close" aria-label="Fechar">×</button><p class="eyebrow">${htmlEsc(p.category)} · VELLOR</p><h2>${htmlEsc(p.name)}</h2><div class="price">${p.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(p.regular_price_brl)}</del> `:""}${MONEY(p.price_brl)}</div>${campaignPixLabel(p)}${p.description?`<p class="minor-note" style="white-space:pre-wrap;overflow-wrap:anywhere">${htmlEsc(p.description)}</p>`:''}${colors.length>1?`<label>Escolha a cor / modelo</label><div class="variants-list">${colors.map(g=>`<button class="variant-pill ${g.variant===p.variant?'active':''}" type="button" data-variant-sku="${htmlEsc(g.sku)}">${htmlEsc(g.variant)}</button>`).join('')}</div>`:''}${watchUnique?'<p class="minor-note">Tamanho único</p>':sizes.length?`<label for="modal-size">Tamanho</label><select class="size-select" id="modal-size" data-vellor-change="size"><option value="">Selecione seu tamanho</option>${sizes.map(s=>`<option value="${htmlEsc(s)}" ${selectedSize===s?'selected':''}>${htmlEsc(s)}</option>`).join('')}</select>`:''}<div class="modal-actions"><button type="button" class="primary-btn" ${available(p)?'':'disabled'} data-vellor-action="add">Adicionar ao carrinho</button><button type="button" class="buy-now" ${available(p)?'':'disabled'} data-vellor-action="buy">Comprar agora</button></div>${productGallery(p)}${productDisclaimer(p)}<p class="minor-note">Envio em até 3 dias após a confirmação do pagamento. Previsão de entrega: ${htmlEsc(supplierDeadline(p).label)}.</p><p class="sku">SKU: ${htmlEsc(p.sku)}</p></div>`;const modal=document.getElementById('product-modal');if(!modal.open){previousProductFocus=document.activeElement;modal.showModal();document.body.classList.add('lock');modal.querySelector('.modal-close')?.focus()}else modal.querySelector('.variant-pill.active')?.focus()}
+function renderModal(){const p=selected,group=groupFor(p),colors=listingColors(group),sizes=listingSizes(group,p),watchUnique=(p.parent_slug||p.category_slug)==='relogios'&&!['pulseiras-para-relogios','estojos-e-organizadores'].includes(p.category_slug)&&sizes.length===1&&String(sizes[0]).toUpperCase()==='ÚNICO';if(watchUnique)selectedSize=sizes[0];document.getElementById('detail').innerHTML=`<div class="detail-photo">${photo(p)}${productFlipButton(p)}</div><div class="detail-info"><button type="button" class="close-btn modal-close" data-vellor-action="product-close" aria-label="Fechar">×</button><p class="eyebrow">${htmlEsc(p.category)} · VELLOR</p><h2>${htmlEsc(p.name)}</h2><div class="price">${p.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(p.regular_price_brl)}</del> `:""}${MONEY(p.price_brl)}</div>${campaignPixLabel(p)}${p.description?`<p class="minor-note" style="white-space:pre-wrap;overflow-wrap:anywhere">${htmlEsc(p.description)}</p>`:''}${colors.length>1?`<label>Escolha a cor / modelo</label><div class="variants-list">${colors.map(g=>`<button class="variant-pill ${g.variant===p.variant?'active':''}" type="button" data-variant-sku="${htmlEsc(g.sku)}">${htmlEsc(g.variant)}</button>`).join('')}</div>`:''}${watchUnique?'<p class="minor-note">Tamanho único</p>':sizes.length?`<label for="modal-size">Tamanho</label><select class="size-select" id="modal-size" data-vellor-change="size"><option value="">Selecione seu tamanho</option>${sizes.map(s=>`<option value="${htmlEsc(s)}" ${selectedSize===s?'selected':''}>${htmlEsc(s)}</option>`).join('')}</select>`:''}<div class="modal-actions"><button type="button" class="primary-btn" ${available(p)?'':'disabled'} data-vellor-action="add">Adicionar ao carrinho</button><button type="button" class="buy-now" ${available(p)?'':'disabled'} data-vellor-action="buy">Comprar agora</button></div>${productGallery(p)}${productDisclaimer(p)}<p class="minor-note">Envio em até 3 dias após a confirmação do pagamento. Previsão de entrega: ${htmlEsc(supplierDeadline(p).label)}.</p><p class="sku">SKU: ${htmlEsc(p.sku)}</p></div>`;const modal=document.getElementById('product-modal');if(!modal.open){previousProductFocus=document.activeElement;modal.showModal();document.body.classList.add('lock');modal.querySelector('.modal-close')?.focus()}else modal.querySelector('.variant-pill.active')?.focus()}
 function productDisclaimer(p){
  const notes=[];
  if(p.reference_photo){notes.push(p.photo_disclaimer||'Imagem meramente ilustrativa das cores. Confirme a quantidade indicada na descrição da oferta.');}
@@ -219,7 +219,9 @@ function productGallery(p){
   if(!variants.length)return '';
   return `<div class="detail-gallery" aria-label="Fotos adicionais do produto">${variants.map(x=>`<button type="button" title="${htmlEsc(x.label)}" data-gallery-url="${htmlEsc(x.url)}"><img loading="lazy" src="${htmlEsc(x.url)}" alt="${htmlEsc(x.label)}"></button>`).join('')}</div>`;
 }
-function selectGalleryImage(el,url){const target=document.querySelector('#detail .detail-photo img');if(!target)return;target.src=url;target.parentNode.classList.add('is-loaded');document.querySelectorAll('.detail-gallery button').forEach(b=>b.classList.remove('selected'));el.classList.add('selected')}
+function productFlipButton(p){return (p.parent_slug||p.category_slug)==='vestuario'&&p.back_image_url&&p.back_image_url!==p.image_url?'<button type="button" class="detail-flip" data-gallery-flip aria-label="Ver costas" title="Ver costas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>':''}
+function selectGalleryImage(el,url){const target=document.querySelector('#detail .detail-photo img');if(!target)return;target.src=url;target.parentNode.classList.add('is-loaded');document.querySelectorAll('.detail-gallery button').forEach(b=>b.classList.remove('selected'));el.classList.add('selected');const flip=document.querySelector('#detail [data-gallery-flip]');if(flip){const back=url===selected.back_image_url;flip.dataset.back=back?'true':'false';const label=back?'Ver frente':'Ver costas';flip.setAttribute('aria-label',label);flip.title=label;}}
+function flipDetailPhoto(button){const target=button.dataset.back==='true'?selected?.image_url:selected?.back_image_url;const thumb=Array.from(document.querySelectorAll('#detail .detail-gallery button')).find(b=>b.dataset.galleryUrl===target);if(thumb)selectGalleryImage(thumb,target);}
 function changeVariant(sku){const p=bySku(sku);if(p){selected=p;selectedSize='';tr('product.variant',{sku:p.sku});renderModal()}else te('product.variant','VARIANT_NOT_FOUND','Variacao indisponivel',{sku})}
 function closeProduct(){const modal=document.getElementById('product-modal');if(modal.open)modal.close()}
 document.getElementById('product-modal').addEventListener('close',()=>{document.body.classList.remove('lock');if(previousProductFocus?.isConnected&&previousProductFocus.getClientRects().length)previousProductFocus.focus();previousProductFocus=null});
@@ -323,6 +325,10 @@ async function goCheckout(){
  }
 }
 function applyCoupon(){coupon=String(document.getElementById('cart-coupon').value||'').trim().toUpperCase().slice(0,70);try{sessionStorage.setItem('pg-goston-cupom',coupon)}catch{}checkQuote()}
+function cartQuoteDisplay(q){
+ const freightPending=q.total_cents===null;
+ return {total_cents:freightPending?q.subtotal_cents-q.discount_cents:q.total_cents,freightPending};
+}
 function checkQuote(){
  const feedback=document.getElementById('coupon-feedback');
  if(!feedback)return;
@@ -331,6 +337,9 @@ function checkQuote(){
  const discount=document.getElementById('discount-line');
  if(!cart.length||cart.some(i=>!bySku(i.sku))){++quoteSerial;discount.hidden=true;feedback.textContent=cart.length?'Há itens indisponíveis no carrinho.':'';return}
  const seq=++quoteSerial;
+ discount.hidden=true;
+ const provisional=cart.reduce((sum,i)=>sum+Math.round(bySku(i.sku).price_brl*100)*i.qty,0);
+ document.getElementById('cart-total').textContent=MONEY(provisional/100);
  feedback.textContent='Confirmando os valores...';
  tr('cart.quote.started',{item_count:cart.length});
  fetch('/api/checkout/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:cart,coupon,trace_id:tid()})})
@@ -338,10 +347,11 @@ function checkQuote(){
  .then(q=>{if(seq!==quoteSerial||location.hash!=='#carrinho')return;ts('cart.quote.success',{amount_cents:q.total_cents});
   const price=n=>MONEY(Number(n||0)/100);
   document.getElementById('cart-subtotal').textContent=price(q.subtotal_cents);
-  document.getElementById('cart-total').textContent=price(q.total_cents);
+  const displayed=cartQuoteDisplay(q);
+  document.getElementById('cart-total').textContent=price(displayed.total_cents);
   document.getElementById('cart-discount').textContent='− '+price(q.discount_cents);
   discount.hidden=!q.discount_cents;
-  feedback.textContent=q.coupon?'Cupom '+q.coupon.code+(q.coupon.card_only?' aplicado no cartão.':' aplicado.'):coupon&&q.discount_cents?'Cupom não aplicado; desconto por quantidade mais vantajoso.':'Valores confirmados pelo servidor.';
+  feedback.textContent=(q.coupon?'Cupom '+q.coupon.code+(q.coupon.card_only?' aplicado no cartão.':' aplicado.'):coupon&&q.discount_cents?'Cupom não aplicado; desconto por quantidade mais vantajoso.':'Valores confirmados pelo servidor.')+(displayed.freightPending?' Frete calculado ao informar o endereço.':'');
  }).catch(e=>{if(seq!==quoteSerial||location.hash!=='#carrinho')return;te('cart.quote.failed','QUOTE_UNAVAILABLE',e.message);discount.hidden=true;
   feedback.textContent=coupon?e.message:'Valores finais confirmados na próxima etapa.';
  });
@@ -390,7 +400,7 @@ document.addEventListener('error',e=>{if(e.target.dataset?.vellorPhoto)e.target.
 
 let searchTimer;document.getElementById('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(render,250)});
 document.getElementById('grid').addEventListener('click',event=>{const trigger=event.target.closest('[data-product-slug]');if(trigger)showProduct(trigger.dataset.productSlug,trigger.dataset.productSku)});
- document.getElementById('detail').addEventListener('click',event=>{const variant=event.target.closest('[data-variant-sku]');if(variant){changeVariant(variant.dataset.variantSku);return}const image=event.target.closest('[data-gallery-url]');if(image)selectGalleryImage(image,image.dataset.galleryUrl)});
+ document.getElementById('detail').addEventListener('click',event=>{const variant=event.target.closest('[data-variant-sku]');if(variant){changeVariant(variant.dataset.variantSku);return}const flip=event.target.closest('[data-gallery-flip]');if(flip){flipDetailPhoto(flip);return}const image=event.target.closest('[data-gallery-url]');if(image)selectGalleryImage(image,image.dataset.galleryUrl)});
  document.getElementById('grid').addEventListener('scroll',updateProductNav,{passive:true});
 window.addEventListener('resize',()=>{layoutFeatured();updateProductNav()});
  document.getElementById('grid').addEventListener('keydown',event=>{if(event.target!==event.currentTarget||!event.currentTarget.classList.contains('vellor-product-rail'))return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();slideProducts(event.key==='ArrowDown'?1:-1)}});

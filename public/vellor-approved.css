@@ -482,3 +482,6 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 
 /* Front remains the card cover; the optional reverse is shown only on hover or a touch swipe. */
 .card .photo img.vellor-back-photo{opacity:0;pointer-events:none;transition:opacity .2s ease}.card .photo.show-back img.vellor-back-photo.back-loaded{opacity:1}.card .photo.show-back:has(img.back-loaded) img:not(.vellor-back-photo){opacity:0}@media(hover:hover) and (pointer:fine){.card .photo-wrap:hover .photo:has(img.vellor-back-photo) img.vellor-back-photo.back-loaded{opacity:1}.card .photo-wrap:hover .photo:has(img.back-loaded) img:not(.vellor-back-photo){opacity:0}}
+
+/* Explicit front/back control; original thumbnails and gestures remain. */
+.detail-photo{position:relative}.detail-flip{position:absolute;right:14px;top:50%;transform:translateY(-50%);z-index:2;width:40px;height:40px;display:grid;place-items:center;border:1px solid #d8d8cf;border-radius:50%;background:#fff;color:#213b2e;cursor:pointer}.detail-flip svg{width:22px;height:22px}.detail-flip[data-back=true] svg{transform:scaleX(-1)}.detail-flip:focus-visible{outline:2px solid #213b2e;outline-offset:2px}
