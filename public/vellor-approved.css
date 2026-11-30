@@ -479,3 +479,6 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 #grid.vellor-featured-grid>.card .card-meta{padding:15px 3px 0}
 #grid.vellor-featured-grid>.card .card-name{min-height:44px}
 @media(max-width:760px){#grid.vellor-product-grid.vellor-featured-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 13px}}
+
+/* Approved affiliate price, never applied to the underlying public price. */
+.affiliate-price{display:block;color:#17683b;font-size:inherit;font-weight:600;line-height:1.4;margin-top:3px;overflow-wrap:anywhere}.coupon-field[hidden]{display:none!important}
