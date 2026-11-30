@@ -9,7 +9,7 @@ test('trilha de produto ate pagamento instrumentada',()=>{
  for(const step of ['checkout.opened','checkout.quote.started','checkout.create.started','checkout.create.success','checkout.create.failed'])
   assert.ok(checkout.includes(step),step);
  const api=readFileSync('app/api/infinitepay/[action]/route.js','utf8');
- assert.match(api,/quoteCart\(x.items,x.coupon,\{includeInternal:true,address:recipient\}\)/);
+ assert.match(api,/quoteCart\(x.items,x.coupon,\{includeInternal:true,address:recipient,userId:u.id\}\)/);
  const webhooks=readFileSync('app/api/webhooks/infinitepay/route.js','utf8');
  assert.match(webhooks,/reconcileInfinitepayBatch/);
 });
