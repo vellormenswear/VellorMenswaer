@@ -35,8 +35,11 @@ const order2={...order,id:'55555555-5555-4555-8555-555555555555',order_number:'Q
 const pending=[{id:pid,supplier_id:sid,name:long,description:desc,business_name:supplier.business_name,status:'pending',revision:1,department:'masculino',category_id:cid,integration_provider:'api',variants:[v]},{id:order2.id,supplier_id:sid,name:'Segundo produto — '+long,description:desc,business_name:supplier.business_name,status:'pending',revision:1,department:'feminino',category_id:cid,integration_provider:'api',variants:[{...v,sku:'QA-SECOND'}]}];
 let browser;
 function fixture(path,url,role,state){
- const user={id:uid,name:'Administrador de homologação',email:'qa@example.com',role,permissions:[]};
+ const user={id:uid,name:'Administrador de homologação',email:'qa@example.com',role:role==='affiliate'?'customer':role,affiliate_approved:role==='affiliate',permissions:[]};
  if(path==='auth/me')return {user:role==='guest'?null:user};
+ if(path==='affiliates/contract')return {version:'qa',text:'Contrato de afiliação QA',hash:'qa-contract',complete:true};
+ if(path==='affiliates/admin')return {affiliates:[{user_id:uid,full_name:'Afiliado QA',email:'qa@example.invalid',desired_code:'QA-CUPOM',pix_key:'qa@example.invalid',status:'pending'}],sales:[]};
+ if(path==='affiliates/mine')return {affiliate:{desired_code:'QA-CUPOM',pix_key:'qa@example.invalid',status:'approved'},sales:[]};
  if(path==='catalog/categories')return {hierarchy_ready:true,categories:cats};
  if(path==='catalog'){const next=url.searchParams.has('cursor'),page=next?products.slice(48):products.slice(0,48),cursor=next?null:'qa-next';return url.searchParams.get('format')==='compact'?packCatalog(page,cursor):{products:page,next_cursor:cursor};}
  if(path==='store/campaign')return {campaign:null};
@@ -126,11 +129,14 @@ try{
    await page.locator('.sidebar button').filter({hasText:'Solicitações'}).click();await page.getByRole('heading',{name:'Conversas do chat da loja'}).waitFor();await page.waitForTimeout(200);await inspect(page,'adm-atendimento',width);
    await page.locator('.sidebar button').filter({hasText:'Pedidos'}).click();await page.getByRole('heading',{name:'Todos os pedidos'}).waitFor();await page.waitForTimeout(200);await inspect(page,'adm-pedidos',width);
    const details=page.getByRole('button',{name:'DETALHES',exact:true});await details.first().click();await details.nth(1).click();await page.getByRole('heading',{name:'Pedido #QA-2',exact:true}).waitFor();await page.waitForTimeout(700);assert.equal(await page.getByRole('heading',{name:'Pedido #QA-1',exact:true}).count(),0);await inspect(page,'adm-detalhe-pedido',width);const receipt=page.getByRole('button',{name:'CONFIRMAR ESTORNO REALIZADO',exact:true});await receipt.waitFor();assert.equal(await receipt.isEnabled(),true);let dialogMessage='';page.once('dialog',async d=>{dialogMessage=d.message();await d.dismiss()});await receipt.click();assert.match(dialogMessage,/comprovante oficial de estorno/);stress.push({width,test:'Pix receipt dialog restored without financial request'});stress.push({width,test:'late order response cannot overwrite selected order'});
+   await page.getByRole('button',{name:'Afiliados',exact:true}).click();await page.getByText('Afiliado QA',{exact:false}).waitFor();await inspect(page,'adm-afiliados',width);
+   role='affiliate';await page.goto(origin+'/conta');await page.getByRole('button',{name:'Cupons',exact:true}).click();await page.getByText('QA-CUPOM',{exact:true}).waitFor();await inspect(page,'conta-cupons',width);
+   role='guest';await page.goto(origin+'/afiliados/cadastro?convite=QA');await page.getByRole('heading',{name:'Cadastro de afiliado'}).waitFor();await page.getByLabel('Nome do cupom').waitFor();await inspect(page,'cadastro-afiliado',width);role='admin';
    await page.goto(origin+'/admin/fornecedores');await page.getByRole('button',{name:'Configurar API'}).click();await page.locator('#api-supplier').selectOption(sid);await page.locator('#api-base_url').waitFor();await inspect(page,'adm-integracoes',width);
    role='supplier';await page.goto(origin+'/fornecedor');await page.getByRole('heading',{name:'Portal do fornecedor'}).waitFor();await page.getByText('Disponibilidade dos produtos aprovados',{exact:true}).waitFor();await inspect(page,'fornecedor',width);
   }catch(e){issues.push({width,screen:'flow',issue:String(e.message).slice(0,500)});console.log('[browser.qa] flow failed '+width+' '+String(e.message).slice(0,500));console.log('[browser.qa] page text '+(await page.locator('body').innerText({timeout:1000}).catch(()=>'' )).slice(0,350))}
   finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null}
  }
  console.log('[browser.qa] SUMMARY '+JSON.stringify({screens:results.length,widths,issues:issues.length,pageErrors:crashes.length,stress,examples:issues.slice(0,25),crashes:crashes.slice(0,10)}));
- if(issues.length||crashes.length||results.length!==widths.length*19||stress.length!==widths.length*2+2)process.exitCode=1;
+ if(issues.length||crashes.length||results.length!==widths.length*22||stress.length!==widths.length*2+2)process.exitCode=1;
 }finally{await browser?.close();server.kill('SIGTERM')}
