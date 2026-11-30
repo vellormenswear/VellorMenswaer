@@ -2,6 +2,7 @@
 import {useEffect,useState,useRef} from 'react';
 import {MARKETING_THEMES,marketingTheme,resolveMarketingSelection} from '@/lib/marketing-model.mjs';
 import {THEMES} from '@/lib/campaigns.mjs';
+import {affiliateExpressFields} from '@/lib/affiliate-express.mjs';
 import {paintMarketingPoster,DRAFT_FONTS} from '@/lib/marketing-render.mjs';
 import styles from './MarketingStudio.module.css';
 const empty={title:'',subtitle:'',description:'',price:true,priceLabel:'',freight:'',delivery:'',benefits:[]};
@@ -30,7 +31,7 @@ export default function MarketingStudio({refreshToken=0,affiliate=false}){
    if(loaded.some(f=>!f.length||f.some(face=>face.status!=='loaded')))throw Error('Fontes da proposta indisponíveis.');
    const [logo,images,ornaments]=await Promise.all([loadImage('/logo-vellor-wear.svg'),Promise.all(selection.map(s=>loadImage(photoUrl(s,endpoint)))),season?Promise.all([loadImage('/campaign-'+season.ornament+'.svg'),loadImage('/campaign-'+season.ornament+'-right.svg')]):[]]);
    if(token!==seq.current)return;
-   const out=document.createElement('canvas');paintMarketingPoster(out,{items,images,logo,ornaments,campaign:fresh.campaign,themeOverride:theme,fields:affiliate?{...empty,title:items.every(i=>i.category===items[0].category)?items[0].category:''}:fields,fonts:DRAFT_FONTS,affiliateCoupon:affiliate?fresh.coupon:null});
+   const out=document.createElement('canvas');paintMarketingPoster(out,{items,images,logo,ornaments,campaign:fresh.campaign,themeOverride:theme,fields:affiliate?affiliateExpressFields(items,fresh.express):fields,fonts:DRAFT_FONTS,affiliateCoupon:affiliate?fresh.coupon:null});
    canvas.current=out;setPreview(out.toDataURL('image/png'));
   }catch(e){if(token===seq.current)setError(e.message)}finally{if(token===seq.current)setBusy(false)}
  }
