@@ -60,9 +60,9 @@ export async function GET(req,{params}){try{const u=await requireRole(req,staffR
  if(resource==='coupons'){await requireRole(req,['admin','super_admin']);return ok({coupons:(await sql('SELECT c.* FROM coupons c WHERE NOT EXISTS(SELECT 1 FROM affiliate_accounts a WHERE a.coupon_id=c.id) ORDER BY c.created_at DESC')).rows})}
  if(resource==='customers'){await requireRole(req,['admin','super_admin']);return ok({customers:(await sql(`SELECT u.${privateUserColumns.replaceAll(',',',u.')},COUNT(o.id)::int AS orders FROM users u LEFT JOIN orders o ON o.customer_id=u.id WHERE u.role='customer' AND u.launch_archived_at IS NULL GROUP BY u.id ORDER BY u.created_at DESC LIMIT 200`)).rows})}
  if(resource==='team'){await requireRole(req,['admin','super_admin']);const team=await sql(`SELECT ${privateUserColumns},(SELECT array_agg(permission) FROM staff_permissions p WHERE p.user_id=users.id) AS permissions FROM users WHERE role IN ('employee','admin','super_admin') AND launch_archived_at IS NULL ORDER BY created_at DESC`);return ok({team:team.rows})}
- if(resource==='audit'){await requireRole(req,['super_admin']);return ok({audit:(await sql('SELECT a.*,u.email AS actor_email FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id ORDER BY created_at DESC LIMIT 250')).rows})}
+ if(resource==='audit'){await requireRole(req,['admin','super_admin']);return ok({audit:(await sql('SELECT a.*,u.email AS actor_email FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id ORDER BY created_at DESC LIMIT 250')).rows})}
  if(resource==='notifications'){ensure(await hasPermission(u,'orders.read'),'Sem permissão.',403);return ok({notifications:(await sql('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 100')).rows})}
- if(resource==='settings'){await requireRole(req,['admin','super_admin']);const rows=await sql('SELECT key,value FROM store_settings WHERE sensitive=false ORDER BY key');return ok({settings:rows.rows,integrations:u.role==='super_admin'?{neon:!!process.env.DATABASE_URL,infinitepay:!!process.env.INFINITEPAY_API_KEY&&!!process.env.INFINITEPAY_HANDLE,blob:!!process.env.BLOB_READ_WRITE_TOKEN,smtp2go:!!process.env.SMTP2GO_API_KEY}:undefined})}
+ if(resource==='settings'){await requireRole(req,['admin','super_admin']);const rows=await sql('SELECT key,value FROM store_settings WHERE sensitive=false ORDER BY key');return ok({settings:rows.rows,integrations:['admin','super_admin'].includes(u.role)?{neon:!!process.env.DATABASE_URL,infinitepay:!!process.env.INFINITEPAY_API_KEY&&!!process.env.INFINITEPAY_HANDLE,blob:!!process.env.BLOB_READ_WRITE_TOKEN,smtp2go:!!process.env.SMTP2GO_API_KEY}:undefined})}
  if(resource==='requests'){ensure(await hasPermission(u,'orders.read'),'Sem permissão.',403);return ok({requests:(await sql('SELECT r.*,o.order_number,u.full_name AS customer_name FROM customer_requests r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC LIMIT 200')).rows})}
  if(resource==='reports'){await requireRole(req,['admin','super_admin']);const r=await sql(`SELECT date_trunc('day',created_at)::date AS day,COUNT(*)::int AS orders,COALESCE(SUM(total_cents),0)::int AS total_cents,COALESCE(SUM(discount_cents),0)::int AS discounts_cents FROM orders WHERE payment_status='approved' AND created_at>now()-interval'90 days' GROUP BY day ORDER BY day DESC`);return ok({report:r.rows})}
  throw new HttpError(404,'Recurso não encontrado.');
@@ -165,16 +165,16 @@ export async function POST(req,{params}){try{originGuard(req);const u=await requ
   await audit(u.id,'staff.profile','user',x.id,null,{name:full_name,phone});return ok({updated:true});
  }
  if(resource==='staff'){
-  await requireRole(req,['super_admin']);const role=x.role;ensure(['employee','admin','super_admin'].includes(role),'Função inválida.');
+  await requireRole(req,['admin','super_admin']);const role=x.role;ensure(['employee','admin','super_admin'].includes(role),'Função inválida.');
   if(!x.id){const mail=email(x.email),name=txt(x.name,120);ensure(/^\S+@\S+\.\S+$/.test(mail)&&name.length>=3,'Dados inválidos.');const hash=await passwordHash(x.password);const r=await transaction(async c=>{const rr=await c.query('INSERT INTO users(full_name,email,password_hash,role) VALUES($1,$2,$3,$4) RETURNING id',[name,mail,hash,role]);if(role==='employee'){const perms=Array.isArray(x.permissions)?x.permissions.filter(p=>['orders.read','orders.process','products.read'].includes(p)):[];for(const perm of perms)await c.query('INSERT INTO staff_permissions(user_id,permission) VALUES($1,$2)',[rr.rows[0].id,perm]);}return rr});await audit(u.id,'staff.create','user',r.rows[0].id,null,{role,mail});return ok({id:r.rows[0].id})}
   ensure(uuid(x.id)&&x.id!==u.id,'Não pode modificar seu próprio acesso.',403);
   const perms=role==='employee'&&Array.isArray(x.permissions)?[...new Set(x.permissions.filter(p=>['orders.read','orders.process','products.read'].includes(p)))]:[];
   await transaction(async c=>{
    await c.query('SELECT pg_advisory_xact_lock($1)',[8033339]);
-   const actor=await c.query("SELECT id FROM users WHERE id=$1 AND role='super_admin' AND suspended_at IS NULL AND launch_archived_at IS NULL FOR UPDATE",[u.id]);ensure(actor.rowCount,'Sem permissão.',403);
+   const actor=await c.query("SELECT id FROM users WHERE id=$1 AND role IN ('admin','super_admin') AND suspended_at IS NULL AND launch_archived_at IS NULL FOR UPDATE",[u.id]);ensure(actor.rowCount,'Sem permissão.',403);
    const existing=await c.query('SELECT id,role,suspended_at FROM users WHERE id=$1 AND launch_archived_at IS NULL FOR UPDATE',[x.id]);ensure(existing.rowCount&&['employee','admin','super_admin'].includes(existing.rows[0].role),'Usuário inválido.',404);
    const previous=existing.rows[0];
-   if(previous.role==='super_admin'&&!previous.suspended_at&&(role!=='super_admin'||x.suspended)){const rr=await c.query("SELECT count(*)::int AS n FROM users WHERE role='super_admin' AND suspended_at IS NULL AND launch_archived_at IS NULL");ensure(rr.rows[0].n>1,'É necessário manter ao menos um Super Administrador ativo.',409)}
+   if(['admin','super_admin'].includes(previous.role)&&!previous.suspended_at&&(!['admin','super_admin'].includes(role)||x.suspended)){const rr=await c.query("SELECT count(*)::int AS n FROM users WHERE role IN ('admin','super_admin') AND suspended_at IS NULL AND launch_archived_at IS NULL");ensure(rr.rows[0].n>1,'É necessário manter ao menos um administrador ativo.',409)}
    await c.query('UPDATE users SET role=$1,suspended_at=$2,updated_at=now() WHERE id=$3',[role,x.suspended?new Date():null,x.id]);
    await c.query('DELETE FROM staff_permissions WHERE user_id=$1',[x.id]);for(const p of perms)await c.query('INSERT INTO staff_permissions(user_id,permission) VALUES($1,$2)',[x.id,p]);
    await c.query('DELETE FROM sessions WHERE user_id=$1',[x.id]);
@@ -182,7 +182,7 @@ export async function POST(req,{params}){try{originGuard(req);const u=await requ
   });return ok({updated:true});
  }
  if(resource==='legal-identity'){
-  await requireRole(req,['super_admin']);
+  await requireRole(req,['admin','super_admin']);
   const identity=normalizeIdentity(x);
   ensure(identity.complete,'Informe nome legal, CPF/CNPJ válido, endereço comercial completo e e-mail de contato.',400);
   await transaction(async c=>{
@@ -198,7 +198,7 @@ export async function POST(req,{params}){try{originGuard(req);const u=await requ
  }
  if(resource==='settings'){
   await requireRole(req,['admin','super_admin']);const key=txt(x.key,80);const allowedGeneral=['store_name','support_email','support_whatsapp'];const sensitive=['shipping_flat_cents','storefront_sales_enabled'];
-  ensure(allowedGeneral.includes(key)||(u.role==='super_admin'&&sensitive.includes(key)),'Configuração restrita.',403);let value=x.value;
+  ensure(allowedGeneral.includes(key)||(['admin','super_admin'].includes(u.role)&&sensitive.includes(key)),'Configuração restrita.',403);let value=x.value;
   if(key==='shipping_flat_cents')ensure(value===null||(Number.isInteger(value)&&value>=0),'Frete inválido.');
   if(key==='storefront_sales_enabled')ensure(value===false,'Vendas reais estão bloqueadas neste pacote. O sandbox é obrigatório.',403);
   if(allowedGeneral.includes(key)){value=txt(value,200)}

@@ -7,7 +7,7 @@ import {reconcileInfinitepayBatch} from '@/lib/infinitepay-reconcile';
 import {maskPixKey} from '@/lib/supplier-pix.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function GET(req){try{
- await requireRole(req,['super_admin']);
+ await requireRole(req,['admin','super_admin']);
  await applyMarketplaceMigrations(()=>db().connect());
  const [groups,checkouts]=await Promise.all([sql(`SELECT g.id,g.supplier_id,g.order_id,g.amount_cents,COALESCE(j.provider_amount_cents,g.supplier_amount_cents) AS supplier_amount_cents,g.payment_status,g.fulfillment_status,j.provider_payment_status,
  s.business_name,o.order_number,g.paid_at,p.transfer_reference,p.recorded_by,p.paid_at AS transferred_at,
@@ -20,7 +20,7 @@ export async function GET(req){try{
   handle_set:!!process.env.INFINITEPAY_HANDLE,groups:groups.rows});
  }catch(e){return fail(e)}}
 export async function POST(req){try{
- originGuard(req);const x=await body(req,3000);const u=await requireRole(req,x.action==='record_payout'?['admin','super_admin']:['super_admin']);
+ originGuard(req);const x=await body(req,3000);const u=await requireRole(req,['admin','super_admin']);
  if(x.action==='reconcile_payment'){
   ensure(uuid(x.checkout_id)&&safeInfiniteRef(x.transaction_nsu)&&safeInfiniteRef(x.slug),'Identificadores invalidos.',400);
   const entry=await sql('SELECT 1 FROM infinitepay_checkout_batches WHERE checkout_batch_id=$1',[x.checkout_id]);
