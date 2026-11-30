@@ -36,7 +36,7 @@ test('a chave é mascarada no portal, mas o admin habilitado pode copiá-la para
  assert.ok(supplier.includes("currentSupplier(req)"));
  assert.ok(supplier.includes("AS pix_registered"));
  const admin=read('app/api/admin/infinitepay/route.js');
- assert.ok(admin.includes("requireRole(req,['super_admin'])"));
+ assert.ok(admin.includes("requireRole(req,['admin','super_admin'])"));
  const detail=read('lib/admin-order-payouts.js');
  assert.ok(detail.includes("THEN pix.pix_key END AS pix_key"));
  assert.ok(detail.includes('LEFT JOIN supplier_pix_accounts pix'));
