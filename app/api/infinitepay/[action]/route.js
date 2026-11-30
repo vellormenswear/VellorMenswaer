@@ -4,6 +4,8 @@ import {normalizeRecipientCpf} from '@/lib/youdraw-rules.mjs';
 import {recipientSnapshot} from '@/lib/address-recipient.mjs';
 import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,promoGroupSafe,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan} from '@/lib/campaign-pricing.mjs';
 import {sql,transaction} from '@/lib/db';
+import {approvedAffiliate} from '@/lib/affiliate-service';
+import {affiliatePurchaseDiscount} from '@/lib/affiliate-rules.mjs';
 import {quoteCart,computeDiscount} from '@/lib/commerce';
 import {readQuantityRule,planQuantityDiscount,quantityPlanSignature} from '@/lib/quantity-discount.mjs';
 import {canPurchase} from '@/lib/purchase-role.mjs';
@@ -90,7 +92,7 @@ export async function POST(req,{params}){try{
  ensure(recipientCpf,'Informe um CPF válido do destinatário.',400);
  const prior=await sql('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);
  if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
- const quote=await quoteCart(x.items,x.coupon,{includeInternal:true,address:recipient});
+ const quote=await quoteCart(x.items,x.coupon,{includeInternal:true,address:recipient,userId:u.id});
  ensure((x.expected_pix_total_cents??quote.total_cents)===quote.pix_total_cents,'Desconto Pix alterado. Atualize a cotação.',409);
  ensure(quote.total_cents===x.expected_total_cents,'O valor da compra mudou. Atualize a cotação antes de pagar.',409);
  ensure(quote.items.length&&quote.items.length<=60&&Number.isSafeInteger(quote.shipping_cents)&&quote.shipping_cents>=0,'Itens ou frete invalidos.',409);
@@ -106,7 +108,7 @@ export async function POST(req,{params}){try{
   g.items.push({...item,cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:yd?null:v.preparation_days||2,delivery_days_min:yd?freight.delivery_days:v.delivery_days_min||5,delivery_days_max:yd?freight.delivery_days:v.delivery_days_max||15});
   g.subtotal+=item.line_cents;g.cost+=v.supplier_cost_cents*item.qty;grouped.set(v.supplier_id,g);
  }
- const basePlan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
+ const basePlan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,quote._affiliate_approved?affiliatePurchaseDiscount(quote.subtotal_cents):computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
  const plan=applyProviderFreight(basePlan,quote._shipping_by_supplier);
  const list=plan.groups;
  ensure(plan.discount_cents===quote.discount_cents&&plan.pix_total_cents===quote.pix_total_cents,'Desconto alterado. Atualize a cotação.',409);
@@ -135,8 +137,10 @@ export async function POST(req,{params}){try{
    ensure(couponHasCapacity(coupon,held),'Limite de utilização do cupom atingido. Tente novamente após a expiração de outras reservas.',409);
    }
   }
-  const freshRule=await readQuantityRule((q,p)=>c.query(q,p));
-  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
+  const liveAffiliate=await approvedAffiliate(u.id,(q,p)=>c.query(q,p),{lock:true});ensure(liveAffiliate===quote._affiliate_approved,'Desconto alterado. Atualize a cotação.',409);
+  const liveAffiliateCoupon=coupon?Boolean((await c.query("SELECT 1 FROM affiliate_accounts WHERE coupon_id=$1 AND status='approved'",[coupon.id])).rowCount):false;ensure(liveAffiliateCoupon===quote._affiliate_coupon,'Cupom alterado. Atualize a cotação.',409);
+  const liveRule=await readQuantityRule((q,p)=>c.query(q,p));const freshRule=liveAffiliate||liveAffiliateCoupon?{...liveRule,enabled:false}:liveRule;
+  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,liveAffiliate?affiliatePurchaseDiscount(quote.subtotal_cents):computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
   ensure(quantityPlanSignature(basePlan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
   await c.query('INSERT INTO youdraw_recipient_documents(address_id,recipient_name,cpf) VALUES($1,$2,$3) ON CONFLICT(address_id) DO UPDATE SET recipient_name=EXCLUDED.recipient_name,cpf=EXCLUDED.cpf,updated_at=now()',[recipient.id,recipient.recipient,recipientCpf]);
   for(const g of list){
