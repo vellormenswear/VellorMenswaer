@@ -21,7 +21,7 @@ export default function Checkout(){const [user,setUser]=useState(null),[ordersOp
     const session=await authResponse.json();
     if(cancelled)return;
     if(!session.user){window.location.replace('/conta?next=%2Ffinalizar');return;}
-    sessionVerified=true;setUser(session.user);traceOk('checkout.auth',{status:'authenticated',session_role:session.user.role});
+    sessionVerified=true;setUser(session.user);if(session.user.affiliate_approved){setCoupon('');try{sessionStorage.removeItem('pg-goston-cupom')}catch{}}traceOk('checkout.auth',{status:'authenticated',session_role:session.user.role});
     const [addressResponse,statusResponse]=await Promise.all([fetch('/api/account/addresses',{cache:'no-store'}),fetch('/api/store/status',{cache:'no-store'})]);
     if(!addressResponse.ok||!statusResponse.ok)throw new Error('Não foi possível carregar os dados do checkout.');
     const [addressesData,statusData]=await Promise.all([addressResponse.json(),statusResponse.json()]);
