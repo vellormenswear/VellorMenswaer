@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileYouDrawCancellation} from '../lib/youdraw-cancel-reconcile.mjs';
+const job={provider_order_id:'123',provider_order_code:'YD-123',provider_order_status:'pending_payment',provider_payment_id:null,provider_payment_status:null,request_payload:{}};
+const ensure=(ok,msg)=>{if(!ok)throw Error(msg)};
+const validate=(x,p,id)=>{if(x?.id!==id)throw Error('identity');return x};
+const remote=status=>({data:{id:'123',public_code:'YD-123',status}});
+const error=status=>Object.assign(Error('provider'),{status});
+test('confirmed provider cancellation',async()=>{let n=0;const result=await reconcileYouDrawCancellation(job,{client:{order:async()=>remote(++n===1?'pending_payment':'canceled'),cancelOrder:async()=>{}},validate,ensure});assert.deepEqual(result,{confirmed:true});});
+test('open Pix conflict leaves provider cancellation pending',async()=>{const result=await reconcileYouDrawCancellation(job,{client:{order:async()=>remote('pending_payment'),cancelOrder:async()=>{throw error(409)}},validate,ensure});assert.deepEqual(result,{confirmed:false,code:'cancel_reconciliation_pending'});});
+test('404 tries the persisted id',async()=>{const refs=[];const result=await reconcileYouDrawCancellation(job,{client:{order:async ref=>{refs.push(ref);if(ref==='YD-123')throw error(404);return remote('canceled')}},validate,ensure});assert.deepEqual(refs,['YD-123','123']);assert.equal(result.confirmed,true);});
+test('known unpaid missing provider reference preserves unresolved status',async()=>{const result=await reconcileYouDrawCancellation(job,{client:{order:async()=>{throw error(404)}},validate,ensure});assert.equal(result.confirmed,false);});
+test('missing provider reference with persisted Pix is not treated as safe',async()=>{await assert.rejects(reconcileYouDrawCancellation({...job,provider_payment_id:'pix'},{client:{order:async()=>{throw error(404)}},validate,ensure}));});
+test('paid or production provider order still requires supplier resolution',async()=>{for(const [j,status] of [[job,'in_production'],[{...job,provider_payment_status:'paid'},'pending_payment']])await assert.rejects(reconcileYouDrawCancellation(j,{client:{order:async()=>remote(status),cancelOrder:async()=>assert.fail()},validate,ensure}));});
+test('identity mismatch and unexpected authorization errors are not suppressed',async()=>{await assert.rejects(reconcileYouDrawCancellation(job,{client:{order:async()=>({data:{id:'wrong'}})},validate,ensure}),/identity/);await assert.rejects(reconcileYouDrawCancellation(job,{client:{order:async()=>{throw error(403)}},validate,ensure}));});
