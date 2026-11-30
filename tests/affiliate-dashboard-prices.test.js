@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {affiliatePurchaseDiscount} from '../lib/affiliate-rules.mjs';
+const read=p=>readFileSync(p,'utf8');
+test('storefront displays the same per-unit discount as the authoritative affiliate rule',()=>{const s=read('public/vellor-approved.js');const f=s.match(/const affiliatePrice=n=>\{[^\n]+\};/)[0];const price=vm.runInNewContext(f+'affiliatePrice');for(let cents=1;cents<=20000;cents++){assert.equal(Math.round(price(cents/100)*100),cents-affiliatePurchaseDiscount(cents));}assert.equal(price(59.90),53.91);});
+test('storefront prices remain public, labels depend on the authenticated affiliate session only',()=>{const s=read('public/vellor-approved.js');assert.match(s,/fetch\('\/api\/auth\/me'/);assert.match(s,/u\?\.role==='customer'&&u.affiliate_approved===true/);assert.match(s,/affiliateApproved&&Number.isFinite/);assert.match(s,/MONEY\(price\).*affiliatePriceLabel\(price\)/);assert.match(s,/MONEY\(p.price_brl\).*affiliatePriceLabel\(p.price_brl\)/);assert.match(s,/if\(affiliateApproved\)return;coupon=/);assert.match(s,/MONEY\(affiliateApproved\?\(provisional-Math.floor\(provisional\/10\)\)/);});
+test('affiliate sidebar has only the approved sections and uses the existing admin style',()=>{const s=read('components/AffiliateLayout.jsx');assert.match(s,/admin vll-admin-app/);for(const v of ['Visão geral','Cupons','Comissões','Meus pedidos','Solicitações','Notificações','Minha conta'])assert.ok(s.includes(v));assert.doesNotMatch(s,/\/admin|Configurações|Fornecedores|Auditoria/);assert.match(read('app/conta/page.jsx'),/user\?\.role==='customer'&&user.affiliate_approved===true/);assert.match(read('components/AffiliatePanel.jsx'),/api\(admin\?'admin':'mine'\)/);});
+test('checkout uses official quote and displays affiliate price without replacing the charge',()=>{const s=read('app/finalizar/page.jsx');assert.match(s,/quote.affiliate_approved&&/);assert.match(s,/expected_total_cents:quote.total_cents/);assert.match(s,/Desconto de afiliado/);assert.match(s,/session.user.affiliate_approved/);});
