@@ -31,7 +31,7 @@ test('links de uso unico, expiracao, soma em centavos e webhook',()=>{
  assert.deepEqual(b.payload.items,[{description:'VELLOR - pedido 1',price:17000,quantity:1}]);
  assert.equal(b.payload.order_nsu,id);
  assert.equal(b.payload.options.single_payment,true);
- assert.deepEqual(b.payload.webhook.events,['paid','refunded','canceled']);
+ assert.deepEqual(new Set(b.payload.webhook.events),new Set(['paid','refunded','canceled','created','settled','payment_failed']));
  assert.ok(!JSON.stringify(b.payload).includes('splits'));
 });
 test('nunca aceitar aprovacao sem resultado da API e total conferido',()=>{
