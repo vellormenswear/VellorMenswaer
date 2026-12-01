@@ -8,10 +8,10 @@ import {variantAvailable} from '@/lib/stock-availability.mjs';
 import {parseRetailPriceCents} from '@/lib/marketplace-rules.mjs';
 import {createReviewGate,createReviewQueue} from '@/lib/review-gate.mjs';
 const brl=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const call=async(method,path,data)=>{const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(Error(j?.error||'Falha na comunicação com o servidor.'),{status:r.status});return j};
+const call=async(method,path,data,signal)=>{const r=await fetch('/api/'+path,{method,signal,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,cache:'no-store'});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(Error(j?.error||'Falha na comunicação com o servidor.'),{status:r.status});return j};
 export default function PendingProducts({onChanged,refreshToken}){
  const [data,setData]=useState(null),[legacy,setLegacy]=useState(null),[changes,setChanges]=useState([]),[msg,setMsg]=useState(''),[prices,setPrices]=useState({}),[slugs,setSlugs]=useState({}),[supplierId,setSupplierId]=useState(''),[legacyCost,setLegacyCost]=useState({}),[busy,setBusy]=useState(false),[reviewNotice,setReviewNotice]=useState({}),[loading,setLoading]=useState(true);
- const request=useRef(0),lock=useRef(false),syncLock=useRef(false),reviews=useRef(null),dispatch=useRef(null),mounted=useRef(false);
+ const request=useRef(0),lock=useRef(false),syncLock=useRef(false),syncTask=useRef(null),reviews=useRef(null),dispatch=useRef(null),mounted=useRef(false);
  if(!reviews.current)reviews.current=createReviewGate();
  if(!dispatch.current)dispatch.current=createReviewQueue();
  const [importing,setImporting]=useState(false),[classification,setClassification]=useState({}),[showcases,setShowcases]=useState({});
@@ -34,18 +34,21 @@ export default function PendingProducts({onChanged,refreshToken}){
   async function sync(){
    if(syncLock.current||document.visibilityState==='hidden'||lock.current||reviews.current.activeCount)return;
    syncLock.current=true;
-   try{const r=await call('POST','admin/supplier-integrations/sync',{});if(live&&(r.created||r.updated)&&!lock.current&&!reviews.current.activeCount)await load();}catch{/* Existing listings remain available on a supplier outage. */}finally{syncLock.current=false;}
+   const task=call('POST','admin/supplier-integrations/sync',{},AbortSignal.timeout(310000));syncTask.current=task;
+   try{const r=await task;if(live&&(r.created||r.updated)&&!lock.current&&!reviews.current.activeCount)await load();}catch{/* Existing listings remain available on a supplier outage. */}finally{if(syncTask.current===task){syncTask.current=null;syncLock.current=false;}}
   }
   sync();const timer=setInterval(sync,60000);
   return()=>{live=false;clearInterval(timer)};
  },[]);
  async function importAllSuppliers(){
   if(lock.current||reviews.current.activeCount)return;
-  if(syncLock.current){setMsg('Uma importação já está em andamento.');return;}
-  lock.current=true;syncLock.current=true;setImporting(true);setBusy(true);setMsg('');
+  lock.current=true;setImporting(true);setBusy(true);setMsg('');
   try{
-   const r=await call('POST','admin/supplier-integrations/sync',{manual:true});
-   if(r.busy&&!r.created&&!r.updated&&!r.unchanged&&!r.failed){setMsg('Uma importação já está em andamento.');return;}
+   if(syncTask.current){setMsg('Aguardando a consulta automática para iniciar sua importação...');try{await syncTask.current}catch{}}
+   if(!mounted.current)return;
+   syncLock.current=true;setMsg('Importando produtos dos fornecedores...');
+   const r=await call('POST','admin/supplier-integrations/sync',{manual:true},AbortSignal.timeout(310000));
+   if(r.busy&&!r.created&&!r.updated&&!r.unchanged&&!r.failed){await load();setMsg('O fornecedor está sendo sincronizado em outra sessão. Aguarde a conclusão e tente novamente.');return;}
    const refreshed=await load();
    if(refreshed)setMsg((r.providers||[]).map(p=>p.name+': '+(p.busy?'em andamento':p.recent?'consulta recente':(p.created||0)+' novo(s), '+(p.updated||0)+' atualizado(s), '+(p.unchanged||0)+' sem alteração'+(p.failed?', '+p.failed+' com falha':''))).join(' · '));
   }catch(e){setMsg(e.message)}
