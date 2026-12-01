@@ -2,7 +2,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-if(process.env.VERCEL_ENV!=='preview'||!process.env.VERCEL_GIT_COMMIT_REF?.startsWith('vellor-qa-browser-'))process.exit(0);
+if(process.env.VERCEL_ENV!=='preview'||!['vellor-qa-browser-','vellor-fix-order-state-'].some(prefix=>process.env.VERCEL_GIT_COMMIT_REF?.startsWith(prefix)))process.exit(0);
 const dir=mkdtempSync(join(tmpdir(),'vellor-browser-'));
 try{
  const install=spawnSync('npm',['install','--prefix',dir,'--no-audit','--no-fund','--no-save','--package-lock=false','playwright-core@1.49.1','@sparticuz/chromium@131.0.1','@fontsource/montserrat@5.2.8','@fontsource/road-rage@5.2.7'],{stdio:'inherit',timeout:180000});
