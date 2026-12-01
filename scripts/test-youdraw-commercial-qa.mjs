@@ -38,7 +38,9 @@ try{
  assert.equal((await c.query("SELECT count(*)::int AS n FROM product_images WHERE variant_id=$1",[v.id])).rows[0].n,2);
  const refreshed={...raw,variants:[{...raw.variants[0],production_cost:{amount_cents:4500,currency:'BRL'}}]};
  await syncApprovedYouDraw(c,{...sub,product_id:approved.productId,status:'approved'},mapYouDrawProduct(refreshed));
- const updated=(await c.query('SELECT price_cents,supplier_cost_cents FROM product_variants WHERE id=$1',[v.id])).rows[0];assert.equal(updated.price_cents,10000);assert.equal(updated.supplier_cost_cents,4500);
+ const updated=(await c.query('SELECT price_cents,supplier_cost_cents FROM product_variants WHERE id=$1',[v.id])).rows[0];assert.equal(updated.price_cents,11290);assert.equal(updated.supplier_cost_cents,4500);
+ const notices=(await c.query("SELECT payload FROM notifications WHERE kind='supplier_cost_increased' AND payload->>'product_id'=$1",[approved.productId])).rows;assert.equal(notices.length,1);assert.equal(notices[0].payload.variants[0].old_price_cents,10000);assert.equal(notices[0].payload.variants[0].new_price_cents,11290);
+ await syncApprovedYouDraw(c,{...sub,product_id:approved.productId,status:'approved'},mapYouDrawProduct(refreshed));assert.equal((await c.query("SELECT count(*)::int AS n FROM notifications WHERE kind='supplier_cost_increased' AND payload->>'product_id'=$1",[approved.productId])).rows[0].n,1);
  const quoteClient={shippingQuote:async(cep,items)=>{assert.equal(cep,'01001000');assert.equal(items[0].sku,sourceSku);return{data:{amount_cents:2000,currency:'BRL',delivery_days:8,destination:{postal_code:cep}}}}};
  const recipient={cep:'01001000',recipient:'QA Pessoa',street:'Rua Teste',number:'1',neighborhood:'Centro',city:'São Paulo',state:'SP'};
  const options={includeInternal:true,address:recipient,query:(...args)=>c.query(...args),providerClient:quoteClient};
@@ -80,5 +82,5 @@ try{
  remoteStatus='shipped';shipments=[{tracking_code:'QA-TRACK-A',carrier:'QA',tracking_url:'https://example.invalid/track/A'},{tracking_code:'QA-TRACK-B',carrier:'QA',tracking_url:'https://example.invalid/track/B'}];assert.equal((await run()).confirmed,true);
  assert.equal((await c.query('SELECT status FROM orders WHERE id=$1',[order.id])).rows[0].status,'shipped');assert.equal((await c.query('SELECT shipments FROM youdraw_order_jobs WHERE group_id=$1',[group.id])).rows[0].shipments.length,2);
  remoteStatus='paid';await run();assert.equal((await c.query('SELECT status FROM orders WHERE id=$1',[order.id])).rows[0].status,'shipped');assert.equal(creates,1);assert.equal(pixes,1);assert.ok(reads>=1);
- console.log('[youdraw.commercial.qa] PostgreSQL actual schema: accountless approval, exact refs, photos, price-preserving sync, real SQL freight quote and reservation, verified payment fixture, one order and Pix, two shipments, no rollback of status OK');
+ console.log('[youdraw.commercial.qa] PostgreSQL actual schema: accountless approval, exact refs, photos, margin-preserving ,90 repricing and one cost notice, real SQL freight quote and reservation, verified payment fixture, one order and Pix, two shipments, no rollback of status OK');
 }finally{if(began)await c.query('ROLLBACK');c.release(true);await pool.end();}
