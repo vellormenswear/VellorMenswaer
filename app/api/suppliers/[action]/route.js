@@ -1,3 +1,5 @@
+import {after} from 'next/server';
+import {refreshClothingPhotosSafely} from '@/lib/clothing-photo-cache.mjs';
 import {createSupplierAccount} from '@/lib/supplier-registration';
 import {supplierListings,mutateSupplierListing,reviewSupplierListing} from '@/lib/supplier-listings';
 import {sql,db,transaction,audit} from '@/lib/db';
@@ -144,7 +146,7 @@ export async function POST(req,{params}){try{originGuard(req);const {action}=awa
   }
   if(action==='admin-invite-revoke'){ensure(uuid(x.id),'Convite inválido.');await sql('UPDATE supplier_invites SET revoked_at=now() WHERE id=$1 AND used_at IS NULL',[x.id]);await audit(u.id,'supplier.invite_revoke','supplier_invite',x.id);return ok({revoked:true})}
   if(action==='admin-suspend'){ensure(uuid(x.id),'Fornecedor inválido.');const status=x.suspended?'suspended':'active';const r=await sql('UPDATE suppliers SET status=$1,updated_at=now() WHERE id=$2 AND launch_archived_at IS NULL RETURNING user_id',[status,x.id]);ensure(r.rowCount,'Fornecedor inexistente.',404);await sql('UPDATE users SET suspended_at=$1 WHERE id=$2',[x.suspended?new Date():null,r.rows[0].user_id]);if(x.suspended)await sql('DELETE FROM sessions WHERE user_id=$1',[r.rows[0].user_id]);await audit(u.id,'supplier.status','supplier',x.id,null,{status});return ok({status})}
-  if(action==='admin-review')return ok(await reviewSupplierListing(u,x));
+  if(action==='admin-review'){const reviewed=await reviewSupplierListing(u,x);if(x.decision==='approved'&&reviewed.productId&&process.env.VELLOR_IMAGES_S3_ENDPOINT)after(()=>refreshClothingPhotosSafely(sql,{productId:reviewed.productId,deadline:Date.now()+40000}));return ok(reviewed);}
   if(action==='admin-assign-legacy'){
    ensure(uuid(x.supplier_id)&&uuid(x.variant_id),'Identificador inválido.');const cost=Number(x.cost_cents);ensure(Number.isInteger(cost)&&cost>=1,'Preço de fornecimento inválido.');await activeSupplier(x.supplier_id);
    const v=await transaction(async c=>{const r=await c.query(`SELECT v.*,p.supplier_id,p.id AS product_id FROM product_variants v JOIN products p ON p.id=v.product_id WHERE v.id=$1 FOR UPDATE`,[x.variant_id]);ensure(r.rowCount,'Variação inexistente.',404);const p=r.rows[0];ensure(!p.supplier_id||p.supplier_id===x.supplier_id,'Produto atribuído a outro fornecedor.',409);ensure(p.price_cents!==null,'Preço final ainda não definido.',409);

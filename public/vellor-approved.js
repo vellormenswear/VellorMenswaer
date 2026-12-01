@@ -60,7 +60,20 @@ function cardPhoto(model,display,filtered){const group=groupFor(model);const pic
 function sizesFor(p){return Array.isArray(p.sizes)?p.sizes:(typeof p.sizes==='string'?p.sizes.split(',').map(s=>s.trim()).filter(Boolean):[])}
 function available(p){return p&&p.stock_unavailable!==true&&typeof p.price_brl==='number'&&Number.isFinite(p.price_brl)&&p.price_brl>=0&&typeof p.image_url==='string'&&!!p.image_url}
 function bySku(sku){return productsBySku.get(sku)}
-function photo(p,withBack=false,priority=false){return `<div class="photo"><div class="photo-placeholder"><svg viewBox="0 0 50 50"><path d="M25 4 44 25 25 46 6 25 25 4ZM17 25h16M25 17v16"/></svg><span>Imagem do produto indisponível</span></div><img src="${htmlEsc(p.image_url)}" alt="${htmlEsc(p.name)} — ${htmlEsc(p.variant)}" loading="${priority?'eager':'lazy'}"${priority?' fetchpriority="high"':''} decoding="async" data-vellor-photo="product">${withBack&&p.back_image_url&&p.back_image_url!==p.image_url?`<img class="vellor-back-photo" src="${htmlEsc(p.back_image_url)}" alt="${htmlEsc(p.name)} — ${htmlEsc(p.back_photo_label||'Verso')}" loading="lazy" decoding="async" data-vellor-photo="product">`:''}</div>`}
+// Only YouDraw clothing presentation URLs change; original catalog objects stay intact.
+function clothingDisplayUrl(p,url,size){
+ if((p.parent_slug||p.category_slug)!=='vestuario'||typeof url!=='string')return url;
+ const host='https://cdn.youdraw.com.br/';
+ if(!url.startsWith(host))return url;
+ const source=url.slice(host.length);
+ if(!/^(?:mockups\/[a-f0-9-]{36}\/[a-f0-9-]{36}|catalog-uploads\/mockups\/[A-Za-z0-9_-]{1,128})\.png$/.test(source))return url;
+ return '/roupas-foto/v1/'+size+'/'+source.replace(/\.png$/,'.webp');
+}
+function clothingPhotoAttrs(p,url,size){
+ const display=clothingDisplayUrl(p,url,size);
+ return 'src="'+htmlEsc(display)+'"'+(display!==url?' data-vellor-original="'+htmlEsc(url)+'"':'');
+}
+function photo(p,withBack=false,priority=false){return `<div class="photo"><div class="photo-placeholder"><svg viewBox="0 0 50 50"><path d="M25 4 44 25 25 46 6 25 25 4ZM17 25h16M25 17v16"/></svg><span>Imagem do produto indisponível</span></div><img ${clothingPhotoAttrs(p,p.image_url,withBack?800:1200)} alt="${htmlEsc(p.name)} — ${htmlEsc(p.variant)}" loading="${priority?'eager':'lazy'}"${priority?' fetchpriority="high"':''} decoding="async" data-vellor-photo="product">${withBack&&p.back_image_url&&p.back_image_url!==p.image_url?`<img class="vellor-back-photo" ${clothingPhotoAttrs(p,p.back_image_url,800)}${clothingDisplayUrl(p,p.back_image_url,800)!==p.back_image_url?' fetchpriority="low"':''} alt="${htmlEsc(p.name)} — ${htmlEsc(p.back_photo_label||'Verso')}" loading="lazy" decoding="async" data-vellor-photo="product">`:''}</div>`}
 function choose(category,top=false){if((pageParent||fullCatalog)&&category==='Todos'){location.assign('/'+departmentSuffix);return;}document.getElementById('max-price').value='';if(location.hash==='#carrinho'){location.hash='colecao';document.getElementById('catalog-page').hidden=false;document.getElementById('cart-page').hidden=true;}active=category;document.getElementById('search').value='';document.getElementById('color').value='';document.getElementById('size').value='';render();if(!top)document.getElementById('colecao').scrollIntoView({behavior:'auto',block:'start'});else scrollTo({top:0,behavior:'auto'})}
 function toggleFilters(){const el=document.getElementById('filter-panel'),b=document.getElementById('filter-toggle');const open=el.classList.toggle('open');b.classList.toggle('active',open);b.setAttribute('aria-expanded',open)}
 function resetFilters(){['max-price','color','size'].forEach(id=>document.getElementById(id).value='');document.getElementById('search').value='';render()}
@@ -201,10 +214,10 @@ function productDisclaimer(p){
 function productGallery(p){
   const variants=p.back_image_url&&p.back_image_url!==p.image_url?[{url:p.image_url,label:'Frente'},{url:p.back_image_url,label:'Verso'}]:Array.isArray(galleryMap[p.slug])?galleryMap[p.slug]:[];
   if(!variants.length)return '';
-  return `<div class="detail-gallery" aria-label="Fotos adicionais do produto">${variants.map(x=>`<button type="button" title="${htmlEsc(x.label)}" data-gallery-url="${htmlEsc(x.url)}"><img loading="lazy" src="${htmlEsc(x.url)}" alt="${htmlEsc(x.label)}"></button>`).join('')}</div>`;
+  return `<div class="detail-gallery" aria-label="Fotos adicionais do produto">${variants.map(x=>`<button type="button" title="${htmlEsc(x.label)}" data-gallery-url="${htmlEsc(x.url)}"><img loading="lazy" ${clothingPhotoAttrs(p,x.url,800)} alt="${htmlEsc(x.label)}"></button>`).join('')}</div>`;
 }
 function productFlipButton(p){return (p.parent_slug||p.category_slug)==='vestuario'&&p.back_image_url&&p.back_image_url!==p.image_url?'<button type="button" class="detail-flip" data-gallery-flip aria-label="Ver costas" title="Ver costas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>':''}
-function selectGalleryImage(el,url){const target=document.querySelector('#detail .detail-photo img');if(!target)return;target.src=url;target.parentNode.classList.add('is-loaded');document.querySelectorAll('.detail-gallery button').forEach(b=>b.classList.remove('selected'));el.classList.add('selected');const flip=document.querySelector('#detail [data-gallery-flip]');if(flip){const back=url===selected.back_image_url;flip.dataset.back=back?'true':'false';const label=back?'Ver frente':'Ver costas';flip.setAttribute('aria-label',label);flip.title=label;}}
+function selectGalleryImage(el,url){const target=document.querySelector('#detail .detail-photo img');if(!target)return;const display=clothingDisplayUrl(selected,url,1200);if(display!==url)target.dataset.vellorOriginal=url;else delete target.dataset.vellorOriginal;target.src=display;target.parentNode.classList.add('is-loaded');document.querySelectorAll('.detail-gallery button').forEach(b=>b.classList.remove('selected'));el.classList.add('selected');const flip=document.querySelector('#detail [data-gallery-flip]');if(flip){const back=url===selected.back_image_url;flip.dataset.back=back?'true':'false';const label=back?'Ver frente':'Ver costas';flip.setAttribute('aria-label',label);flip.title=label;}}
 function flipDetailPhoto(button){const target=button.dataset.back==='true'?selected?.image_url:selected?.back_image_url;const thumb=Array.from(document.querySelectorAll('#detail .detail-gallery button')).find(b=>b.dataset.galleryUrl===target);if(thumb)selectGalleryImage(thumb,target);}
 function changeVariant(sku){const p=bySku(sku);if(p){selected=p;selectedSize='';tr('product.variant',{sku:p.sku});renderModal()}else te('product.variant','VARIANT_NOT_FOUND','Variacao indisponivel',{sku})}
 function closeProduct(){const modal=document.getElementById('product-modal');if(modal.open)modal.close()}
@@ -381,7 +394,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{const action=e.target.dataset.vellorChange;if(action==='render')render();else if(action==='size')changeListingSize(e.target.value);});
 document.addEventListener('load',e=>{if(e.target.dataset?.vellorPhoto==='product'){if(e.target.classList.contains('vellor-back-photo'))e.target.classList.add('back-loaded');else e.target.parentNode.classList.add('is-loaded');}},true);
-document.addEventListener('error',e=>{if(e.target.dataset?.vellorPhoto)e.target.remove();},true);
+document.addEventListener('error',e=>{const img=e.target;if(img.dataset?.vellorOriginal){const original=img.dataset.vellorOriginal;delete img.dataset.vellorOriginal;img.src=original;return}if(img.dataset?.vellorPhoto)img.remove();},true);
 
 let searchTimer;document.getElementById('search').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(render,250)});
 document.getElementById('grid').addEventListener('click',event=>{const trigger=event.target.closest('[data-product-slug]');if(trigger)showProduct(trigger.dataset.productSlug,trigger.dataset.productSku)});
