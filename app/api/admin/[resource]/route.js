@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {sql,transaction,audit,auditTx} from '@/lib/db';import {requireRole,requirePermission,hasPermission} from '@/lib/auth';
 import {ok,fail,body,originGuard,ensure,HttpError,txt,uuid,email} from '@/lib/http';import {passwordHash} from '@/lib/security';
 import {normalizeIdentity,IDENTITY_FIELDS} from '@/lib/store-identity.mjs';
-import {orderFilterPredicate,ADMIN_ORDER_PAGE_SIZE,ADMIN_ORDER_STATE_JOINS} from '@/lib/admin-order-filters.mjs';
+import {orderFilterPredicate,ADMIN_ORDER_PAGE_SIZE,ADMIN_ORDER_STATE_JOINS,ADMIN_ORDER_NOTICE_JOIN} from '@/lib/admin-order-filters.mjs';
 import {saveAdminProduct,saveAdminVariant,saveAdminListing} from '@/lib/admin-catalog-service';
 import {sizeChangeAllowed,availableSizes} from '@/lib/order-size-change.mjs';
 import {shippingAlerts} from '@/lib/shipping-deadline.mjs';
@@ -42,9 +42,9 @@ export async function GET(req,{params}){try{const u=await requireRole(req,staffR
   ensure(await hasPermission(u,'orders.read'),'Sem permissão.',403);
   const filter=q.get('filter')||'all',predicate=orderFilterPredicate(filter);ensure(predicate,'Filtro inválido.',400);
   const page=Number(q.get('page')||1);ensure(Number.isSafeInteger(page)&&page>=1&&page<=100000,'Página inválida.',400);
-  const flags=ADMIN_ORDER_STATE_JOINS;
+  const flags=ADMIN_ORDER_STATE_JOINS+ADMIN_ORDER_NOTICE_JOIN;
   const [r,count]=await Promise.all([
-   sql(`SELECT o.*,u.full_name AS customer_name,u.email AS customer_email,refund_flags.*,financial.financial_state FROM orders o JOIN users u ON u.id=o.customer_id ${flags} WHERE ${predicate} ORDER BY o.created_at DESC,o.id DESC LIMIT $1 OFFSET $2`,[ADMIN_ORDER_PAGE_SIZE,(page-1)*ADMIN_ORDER_PAGE_SIZE]),
+   sql(`SELECT o.*,u.full_name AS customer_name,u.email AS customer_email,refund_flags.*,financial.financial_state,refund_notices.refund_notice_pending FROM orders o JOIN users u ON u.id=o.customer_id ${flags} WHERE ${predicate} ORDER BY o.created_at DESC,o.id DESC LIMIT $1 OFFSET $2`,[ADMIN_ORDER_PAGE_SIZE,(page-1)*ADMIN_ORDER_PAGE_SIZE]),
    sql(`SELECT COUNT(*)::int AS total FROM orders o ${flags} WHERE ${predicate}`)
   ]);return ok({orders:u.role==='employee'?r.rows.map(x=>({...x,customer_email:undefined})):r.rows,total:count.rows[0].total,page,page_size:ADMIN_ORDER_PAGE_SIZE,filter});
  }
