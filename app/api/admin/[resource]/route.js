@@ -181,7 +181,7 @@ export async function POST(req,{params}){try{originGuard(req);const u=await requ
    const existing=await c.query('SELECT id,role,suspended_at FROM users WHERE id=$1 AND launch_archived_at IS NULL FOR UPDATE',[x.id]);ensure(existing.rowCount,'Usuário inválido.',404);
    ensure(existing.rows[0].role==='employee','Contas administrativas são protegidas e não podem ser alteradas pelo painel.',403);
    const previous=existing.rows[0];
-   await c.query('UPDATE users SET role=$1,suspended_at=$2,updated_at=now() WHERE id=$3 AND role='employee'',[role,x.suspended?new Date():null,x.id]);
+   await c.query("UPDATE users SET role=$1,suspended_at=$2,updated_at=now() WHERE id=$3 AND role='employee'",[role,x.suspended?new Date():null,x.id]);
    await c.query('DELETE FROM staff_permissions WHERE user_id=$1',[x.id]);for(const p of perms)await c.query('INSERT INTO staff_permissions(user_id,permission) VALUES($1,$2)',[x.id,p]);
    await c.query('DELETE FROM sessions WHERE user_id=$1',[x.id]);
    await c.query('INSERT INTO audit_logs(actor_id,action,resource_type,resource_id,before_data,after_data) VALUES ($1,$2,$3,$4,$5,$6)',[u.id,'staff.update','user',x.id,JSON.stringify({role:previous.role,suspended:Boolean(previous.suspended_at)}),JSON.stringify({role,suspended:Boolean(x.suspended),permissions:perms})]);
