@@ -299,3 +299,18 @@ body{background:#faf9f6;color:#15241e;font-size:14px}
 
 /* Address headings preserve the existing tag and allow long names to wrap without overlap. */
 .vll-account-app .vll-address-title{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0}.vll-account-app .vll-address-title>b{min-width:0;overflow-wrap:anywhere}.vll-account-app .vll-address-title>.tag{flex:none;margin:0}
+
+/* Order detail: existing palette and actions, compact status and native disclosure. */
+.vll-order-detail .vll-order-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vll-order-detail .vll-order-heading h2,.vll-order-detail .vll-order-heading p{margin:0}
+.vll-order-detail .vll-order-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin:16px 0}
+.vll-order-detail .vll-order-summary>div{min-width:0;display:grid;gap:5px;padding:12px;border:1px solid var(--border);border-radius:10px}
+.vll-order-detail .vll-order-summary strong{overflow-wrap:anywhere}
+.vll-order-detail .vll-order-totals{padding:0 0 12px;overflow-wrap:anywhere}
+.vll-order-detail .vll-order-fold{border-top:1px solid var(--border);margin:0;padding:0}
+.vll-order-detail .vll-order-fold>summary{cursor:pointer;font-weight:600;padding:14px 0;overflow-wrap:anywhere}
+.vll-order-detail .vll-order-fold-body{padding:0 0 12px;min-width:0;overflow-wrap:anywhere}
+.vll-order-detail .vll-order-fold-body>.card{margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+.vll-order-detail .vll-order-priority-actions{display:grid;gap:10px;margin:0 0 14px}
+.vll-order-detail .vll-order-priority-actions:empty{display:none}
+.vll-order-detail .vll-order-priority-actions>.card{margin:0;min-width:0;overflow-wrap:anywhere}
