@@ -20,6 +20,7 @@ export default function AdminOrderActions({order,info,onCancel,onRefund}){
   if(result){setMode('');setChecked(false)}else setError('A operação não foi concluída. Confira a mensagem do servidor e o estado atualizado antes de tentar novamente.');
  }catch{setError('Não foi possível confirmar a operação. Consulte novamente o pedido antes de repetir.')}finally{lock.current=false;setBusy(false)}}
  if(financial==='refunded')return <div className="card"><h3>Estorno concluído</h3><p>Devolução registrada. Nenhum novo estorno deve ser realizado.</p></div>;
+ if(['refund_review','partial_refund'].includes(financial))return <div className="card"><h3>{financial==='partial_refund'?'Estorno parcial':'Revisão financeira necessária'}</h3><p>Confira os pagamentos e comprovantes registrados na InfinitePay. Não faça outra devolução sem conciliar os valores já devolvidos.</p><a className="tiny" href="https://www.infinitepay.io/" target="_blank" rel="noopener noreferrer">ABRIR INFINITEPAY</a></div>;
  if(!canCancel&&!canRefund&&!info?.refund_notice)return null;
  return <div className="card"><h3>Cancelamento e estorno</h3>
   {info?.refund_notice&&<p role="status"><strong>Aviso de estorno recebido da integração.</strong> A notificação não é autenticada; confira a devolução no provedor antes de registrar. Em cobrança com vários pedidos, verifique o valor correspondente.</p>}
