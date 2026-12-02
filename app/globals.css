@@ -316,3 +316,6 @@ body{background:#faf9f6;color:#15241e;font-size:14px}
 .vll-order-detail .vll-order-priority-actions>.card{margin:0;min-width:0;overflow-wrap:anywhere}
 
 .vll-admin-app .shipping-deadline-notice{background:transparent;border-color:var(--border);color:inherit}
+
+/* Keep every listing reachable; defer off-screen layout and painting without hiding data. */
+@supports (content-visibility:auto){.vll-admin-app .admin-product-tile{content-visibility:auto;contain-intrinsic-block-size:auto 330px}}
