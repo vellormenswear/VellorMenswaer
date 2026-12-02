@@ -482,3 +482,6 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 
 /* Approved affiliate price, never applied to the underlying public price. */
 .affiliate-price{display:block;color:#17683b;font-size:inherit;font-weight:600;line-height:1.4;margin-top:3px;overflow-wrap:anywhere}.coupon-field[hidden]{display:none!important}
+
+.vellor-style-links{display:flex;flex-direction:column;gap:12px;margin-top:14px;text-transform:none;letter-spacing:normal}.vellor-style-links a{font:400 12px/1.5 Inter,Arial,sans-serif;color:#253a30;text-decoration:none}.vellor-style-links a:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:760px){.vellor-style-links{flex-direction:row;flex-wrap:wrap;gap:10px 18px}}
