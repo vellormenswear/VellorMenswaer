@@ -8,7 +8,7 @@ test('atalhos exclusivamente na visão geral e revisão restrita aos administrad
  assert.ok(page.includes("{adm&&tab==='dashboard'&&<nav className=\"app-quicklinks\""));
  assert.ok(page.includes("['approved','Aprovados'],['pending','Pendentes']"));
  assert.ok(page.includes("adm&&productView==='pending'?"));
- assert.ok(page.includes("<PendingProducts refreshToken={pendingRefresh} onChanged={()=>load('products')}/>"));
+ assert.ok(page.includes("<PendingProducts refreshToken={pendingRefresh} onChanged={()=>{invalidateReads();return load('products')}}/>"));
 });
 test('revisão, preços e vínculos transferidos integralmente; operações administrativas preservadas',()=>{
  for(const action of ['admin-review','admin-price-review','admin-assign-legacy','admin-legacy','admin-price-requests']){assert.ok(pending.includes(action));assert.ok(!suppliers.includes(action));}
@@ -26,6 +26,6 @@ test('produtos em nova revisão e rejeitados não retornam à lista de aprovados
  const approvedProducts=source.products.filter(p=>!['pending','rejected','deleted'].includes(p.supplier_listing_status));
  assert.deepEqual(approvedProducts.map(p=>p.id),[1,4,5]);
  assert.ok(line.includes("!['pending','rejected','deleted'].includes(p.supplier_listing_status)"));
- assert.ok(page.includes('visibleApprovedProducts=approvedProducts.filter'));
+ assert.ok(page.includes('visibleApprovedProducts=archiveView?archivedProducts:approvedProducts.filter'));assert.ok(page.includes("const archiveView=adm&&productView==='archived'"));
  assert.ok(page.includes('visibleApprovedProducts.map'));
 });
