@@ -16,7 +16,7 @@ function bindDepartmentTheme(){
  const deps=document.getElementById('vellor-departments'),nav=document.getElementById('vellor-root-nav');
  const links=[...deps.querySelectorAll('a')],inside=el=>!!el&&(deps.contains(el)||nav.contains(el));
  const change=value=>{const next=['masculino','feminino'].includes(value)?value:null;if(menuDepartment!==next){menuDepartment=next;setCategoryMenu(null)}applyDepartmentTheme(next||department||'todos');renderDiscovery();};
- const close=()=>change(null);
+ const close=()=>{links.forEach(a=>delete a.dataset.touchOpened);change(null)};
  const leave=e=>{if(e.pointerType!=='touch'&&!inside(e.relatedTarget))close()};
  document.documentElement.setAttribute('data-department-initializing','');
  applyDepartmentTheme(department||'todos');
@@ -24,7 +24,7 @@ function bindDepartmentTheme(){
  links.forEach(link=>{
   link.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'){change(link.dataset.department);if(link.dataset.department==='todos')applyDepartmentTheme('todos')}});
   link.addEventListener('focus',()=>change(link.dataset.department));
-  link.addEventListener('click',e=>{const value=link.dataset.department;if(!matchMedia('(hover: hover) and (pointer: fine)').matches&&value!=='todos'&&menuDepartment!==value){e.preventDefault();change(value)}});
+  link.addEventListener('click',e=>{const value=link.dataset.department;if(!matchMedia('(hover: hover) and (pointer: fine)').matches&&value!=='todos'&&link.dataset.touchOpened!=='1'){e.preventDefault();links.forEach(a=>delete a.dataset.touchOpened);link.dataset.touchOpened='1';change(value)}});
  });
  for(const el of [deps,nav]){el.addEventListener('pointerleave',leave);el.addEventListener('focusout',e=>{if(!inside(e.relatedTarget)&&!el.matches(':hover'))close()});el.addEventListener('keydown',e=>{if(e.key==='Escape'){close();e.preventDefault()}})}
  document.addEventListener('pointerdown',e=>{if(!inside(e.target))close()});
@@ -46,7 +46,7 @@ function resolveCategoryRoute(){
 resolveCategoryRoute();
 const featuredRanks=new Map();
 function featuredRank(model){if(!featuredRanks.has(model.slug))featuredRanks.set(model.slug,Math.random());return featuredRanks.get(model.slug);}
-const categoryUrl=(root,leaf,dept=department)=>'/'+encodeURIComponent(leaf&&leaf!=='todos'?leaf:root)+(dept?'?departamento='+encodeURIComponent(dept):'');
+const categoryUrl=(root,leaf,dept)=>'/'+encodeURIComponent(leaf&&leaf!=='todos'?leaf:root)+(dept===undefined?departmentSuffix:dept?'?departamento='+encodeURIComponent(dept):'');
 const styleUrl=(id,dept)=>'/vestuario?'+new URLSearchParams({departamento:dept,estilo:id});
 let PRODUCTS=[],catalogLoaded=false,catalogFailed=false;
 let models=[];
@@ -162,7 +162,8 @@ function modelsSorted(){
  const max=document.getElementById('max-price').value,search=normalize(document.getElementById('search').value).trim(),color=normalize(document.getElementById('color').value),size=document.getElementById('size').value,searchCategory=categoryForSearch(search),sort=document.getElementById('sort').value;
  const entries=[];
  for(const p of models){
-  if(!departmentMatches(p)||selectedStyle&&!styleMatches(p,selectedStyle))continue;
+  if(!departmentMatches(p))continue;
+  if(selectedStyle&&!styleMatches(p,selectedStyle))continue;
   if(!matchesCategory(p,searchCategory||active))continue;
   const all=groupFor(p);
   if(!productMatchesSearch(p,all,search))continue;
