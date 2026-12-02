@@ -104,8 +104,8 @@ test('menu hover textual tem toque, teclado, links próprios e nenhuma foto de c
  const config=read('next.config.mjs');assert.ok(config.includes("source:'/categorias/:categoria'")&&config.includes("source:'/categorias/:categoria/:subcategoria'"));
  const menu=js.slice(js.indexOf('function browseCategory('),js.indexOf('/* Busca por categoria:'));
  assert.ok(menu.includes("addEventListener('pointerover'")&&menu.includes("addEventListener('pointerleave'")&&menu.includes("addEventListener('click'"));
- assert.ok(menu.includes("e.key==='Escape'")&&menu.includes('aria-expanded')&&menu.includes('categoryUrl(root.slug,c.slug)'));
- assert.ok(menu.includes('categoryUrl(root.slug,\'todos\')')&&menu.includes("document.getElementById('catalog-page').hidden=isCart||invalid"));
+ assert.ok(menu.includes("e.key==='Escape'")&&menu.includes('aria-expanded')&&menu.includes('categoryUrl(root.slug,c.slug,menuDepartment)'));
+ assert.ok(menu.includes('categoryUrl(root.slug,\'todos\',menuDepartment)')&&menu.includes("document.getElementById('catalog-page').hidden=isCart||invalid"));
  assert.ok(!menu.includes('<img')&&!menu.includes('vellor-category-tile'));
  assert.ok(css.includes('.vellor-mega-menu[hidden]')&&css.includes('@media(max-width:760px)'));
 });
@@ -138,7 +138,7 @@ test('URLs públicas usam raiz e slugs únicos sem extensão ou prefixo',()=>{
  const start=js.indexOf('const categoryUrl='),end=js.indexOf(';',start)+1;
  const url=new Function('departmentSuffix',js.slice(start,end)+';return categoryUrl')('');
  assert.equal(url('vestuario','camisas'),'/camisas');assert.equal(url('vestuario','todos'),'/vestuario');assert.equal(url('relogios','relogios-classicos'),'/relogios-classicos');
- const departmentUrl=new Function('departmentSuffix',js.slice(start,end)+';return categoryUrl')('?departamento=feminino');assert.equal(departmentUrl('vestuario','camisas'),'/camisas?departamento=feminino');
+ const departmentUrl=new Function('departmentSuffix',js.slice(start,end)+';return categoryUrl')('?departamento=feminino');assert.equal(departmentUrl('vestuario','camisas'),'/camisas?departamento=feminino');assert.equal(departmentUrl('vestuario','camisas','masculino'),'/camisas?departamento=masculino');
  assert.ok(js.includes('resolveCategoryRoute();active=pageLeaf||pageParent'));
 });
 
@@ -153,3 +153,5 @@ test('domínio oficial não redireciona APIs nem retornos antigos de pagamento',
 test('logo móvel reduzida sem mover os controles originais',()=>{const header=html.slice(html.indexOf('<header class="site-header">'),html.indexOf('</header>'));const right=header.slice(header.indexOf('class="hd-right"'));assert.ok(right.includes('Ir para busca')&&right.indexOf('Ir para busca')<right.indexOf('Minha conta')&&right.indexOf('Minha conta')<right.indexOf('Abrir carrinho'));assert.equal((header.match(/aria-label="Ir para busca"/g)||[]).length,1);assert.ok(css.includes('width:min(185px,calc(100% - 284px))'));for(const width of [320,360,375,390,414,430,760]){const logo=Math.min(185,width-284);assert.ok(logo>0);assert.ok((width+logo)/2<=width-17-120-5);}});
 
 test('vitrine usa eventos externos compatíveis com CSP',()=>{assert.doesNotMatch(html+js,/\bon(?:click|change|load|error)="/);assert.match(js,/data-vellor-action/);assert.match(js,/document.addEventListener\('click'/);assert.match(read('middleware.js'),/response.headers.set\('Content-Security-Policy'/);assert.match(read('lib/browser-policy.mjs'),/script-src-attr 'none'/);});
+
+test('department menu stays hidden until interaction and styles require available matching products',()=>{assert.match(html,/id="vellor-root-nav" hidden/);assert.match(js,/nav.hidden=isCart\|\|!menuDepartment\|\|!markup/);assert.match(js,/p.department===menuDepartment&&groupFor\(p\).some\(available\)/);assert.match(js,/FASHION_STYLES.filter\(\(\[id\]\)=>valid.some/);assert.match(js,/if\(selectedStyle&&!styleMatches\(p,selectedStyle\)\)continue/);});
