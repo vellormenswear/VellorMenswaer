@@ -171,5 +171,5 @@ try{
   finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null}
  }
  console.log('[browser.qa] SUMMARY '+JSON.stringify({screens:results.length,widths,issues:issues.length,pageErrors:crashes.length,stress,examples:issues.slice(0,25),crashes:crashes.slice(0,10)}));
- if(issues.length||crashes.length||results.length!==widths.length*30||stress.length!==widths.length*2+2)process.exitCode=1;
+ if(issues.length||crashes.length||results.length!==widths.length*30||stress.length!==widths.length*4+2)process.exitCode=1;
 }finally{await browser?.close();server.kill('SIGTERM')}
