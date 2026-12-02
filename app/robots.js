@@ -1,0 +1,1 @@
+export default function robots(){return {rules:{userAgent:'*',allow:'/',disallow:['/admin','/api/','/conta','/finalizar','/pagamento','/fornecedor','/afiliados']},sitemap:'https://www.vellorwear.com.br/sitemap.xml'};}
