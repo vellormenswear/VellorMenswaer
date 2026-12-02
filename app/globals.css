@@ -314,3 +314,5 @@ body{background:#faf9f6;color:#15241e;font-size:14px}
 .vll-order-detail .vll-order-priority-actions{display:grid;gap:10px;margin:0 0 14px}
 .vll-order-detail .vll-order-priority-actions:empty{display:none}
 .vll-order-detail .vll-order-priority-actions>.card{margin:0;min-width:0;overflow-wrap:anywhere}
+
+.vll-admin-app .shipping-deadline-notice{background:transparent;border-color:var(--border);color:inherit}
