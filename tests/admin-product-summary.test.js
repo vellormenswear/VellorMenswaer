@@ -15,7 +15,7 @@ test('admin catalog summary omits complete variant and gallery payloads while pr
 });
 test('tab requests deduplicate in flight and mutations invalidate shared requests',()=>{
  const ui=read('app/admin/page.jsx');
- assert.match(ui,/if\(pending\)return pending/);
- assert.match(ui,/request.then\(release,release\)/);
+ assert.match(ui,/createAdminReads\(path=>api\(path\)\)/);
+ assert.match(ui,/reads.current.clear\(\)/);
  assert.match(ui,/api\('admin\/\x27\+resource,'POST',payload\);invalidateReads\(\)/);
 });
