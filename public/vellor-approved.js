@@ -430,7 +430,7 @@ function refreshCatalog(initial=false){
   try{
    const [data,cats]=await Promise.all([fetchCatalogPages(),initial?fetch('/api/catalog/categories',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):null]);
    if(cats?.hierarchy_ready&&Array.isArray(cats.categories)){categoryTree=cats.categories;categoryTreeReady=true;resolveCategoryRoute();active=pageLeaf||pageParent||'Todos';}
-   hydrateProducts(data.products);if(initial)ts('catalog.loaded',{item_count:data.products.length});
+   hydrateProducts(data.products);if(initial){ts('catalog.loaded',{item_count:data.products.length});const requested=new URLSearchParams(location.search).get('produto');if(requested&&productsBySlug.has(requested)&&location.hash!=='#carrinho')showProduct(requested); }
   }catch(e){if(!catalogLoaded){catalogFailed=true;render();if(location.hash==='#carrinho')renderCart();te('catalog.failed','CATALOG_LOAD_FAILED',e.message);}}
  })().finally(()=>{catalogRequest=null;if(catalogRefreshQueued){catalogRefreshQueued=false;refreshCatalog(false)}});
  return catalogRequest;
