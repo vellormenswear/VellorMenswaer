@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /pagamento
+Sitemap: https://www.vellorwear.com.br/sitemap.xml
