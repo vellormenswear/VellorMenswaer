@@ -13,20 +13,27 @@ function applyDepartmentTheme(value){
  if(brand)brand.setAttribute('aria-label',(theme==='feminino'?'VELLOR Woman Wear':theme==='masculino'?'VELLOR Menswear':'VellorWear')+' — página inicial');
 }
 function bindDepartmentTheme(){
- const links=document.querySelectorAll('#vellor-departments a');
- const restore=()=>applyDepartmentTheme(department||'todos');
+ const deps=document.getElementById('vellor-departments'),nav=document.getElementById('vellor-root-nav');
+ const links=[...deps.querySelectorAll('a')],inside=el=>!!el&&(deps.contains(el)||nav.contains(el));
+ const change=value=>{const next=['masculino','feminino'].includes(value)?value:null;if(menuDepartment!==next){menuDepartment=next;setCategoryMenu(null)}applyDepartmentTheme(next||department||'todos');renderDiscovery();};
+ const close=()=>change(null);
+ const leave=e=>{if(e.pointerType!=='touch'&&!inside(e.relatedTarget))close()};
  document.documentElement.setAttribute('data-department-initializing','');
- restore();
+ applyDepartmentTheme(department||'todos');
  requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.removeAttribute('data-department-initializing')));
  links.forEach(link=>{
-  link.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')applyDepartmentTheme(link.dataset.department)});
-  link.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!e.relatedTarget?.closest?.('#vellor-departments a'))restore()});
-  link.addEventListener('focus',()=>applyDepartmentTheme(link.dataset.department));
-  link.addEventListener('blur',e=>{if(!e.relatedTarget?.closest?.('#vellor-departments a'))restore()});
+  link.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'){change(link.dataset.department);if(link.dataset.department==='todos')applyDepartmentTheme('todos')}});
+  link.addEventListener('focus',()=>change(link.dataset.department));
+  link.addEventListener('click',e=>{const value=link.dataset.department;if(!matchMedia('(hover: hover) and (pointer: fine)').matches&&value!=='todos'&&menuDepartment!==value){e.preventDefault();change(value)}});
  });
- window.addEventListener('pageshow',restore);
+ for(const el of [deps,nav]){el.addEventListener('pointerleave',leave);el.addEventListener('focusout',e=>{if(!inside(e.relatedTarget)&&!el.matches(':hover'))close()});el.addEventListener('keydown',e=>{if(e.key==='Escape'){close();e.preventDefault()}})}
+ document.addEventListener('pointerdown',e=>{if(!inside(e.target))close()});
+ window.addEventListener('pageshow',close);
 }
-bindDepartmentTheme();
+const FASHION_STYLES=[['streetwear','Streetwear'],['casual','Casual'],['social','Social'],['esportivo','Esportivo'],['classico','Clássico']];
+const selectedStyle=FASHION_STYLES.some(([id])=>id===new URLSearchParams(location.search).get('estilo'))?new URLSearchParams(location.search).get('estilo'):null;
+let menuDepartment=null;
+const styleMatches=(p,id)=>Array.isArray(p.fashion_styles)&&p.fashion_styles.includes(id);
 const departmentSuffix=department?'?departamento='+department:'';
 const departmentMatches=p=>!department||p.department===department;
 const fullCatalog=routeSlug==='produtos'||new URLSearchParams(location.search).get('catalogo')==='1';
@@ -39,7 +46,8 @@ function resolveCategoryRoute(){
 resolveCategoryRoute();
 const featuredRanks=new Map();
 function featuredRank(model){if(!featuredRanks.has(model.slug))featuredRanks.set(model.slug,Math.random());return featuredRanks.get(model.slug);}
-const categoryUrl=(root,leaf)=>'/'+encodeURIComponent(leaf&&leaf!=='todos'?leaf:root)+departmentSuffix;
+const categoryUrl=(root,leaf,dept=department)=>'/'+encodeURIComponent(leaf&&leaf!=='todos'?leaf:root)+(dept?'?departamento='+encodeURIComponent(dept):'');
+const styleUrl=(id,dept)=>'/vestuario?'+new URLSearchParams({departamento:dept,estilo:id});
 let PRODUCTS=[],catalogLoaded=false,catalogFailed=false;
 let models=[];
 const productsBySku=new Map(),productsBySlug=new Map();
@@ -111,24 +119,25 @@ function bindCategoryMenu(){
 function renderDiscovery(){
  const nav=document.getElementById('vellor-root-nav'),categories=document.getElementById('vellor-category-rail'),panel=document.getElementById('vellor-subcategory-panel');
  if(!nav||!categories||!panel)return;
- const valid=models.filter(p=>departmentMatches(p)&&groupFor(p).some(available));
+ const valid=models.filter(p=>menuDepartment&&p.department===menuDepartment&&groupFor(p).some(available));
  const roots=categoryTree.filter(c=>!c.parent_slug),parent=roots.find(c=>c.slug===pageParent),leaf=categoryTree.find(c=>c.slug===pageLeaf&&c.parent_slug===pageParent);
  const isCart=location.hash==='#carrinho',invalid=Boolean(pageParent&&(!parent||(pageLeaf&&pageLeaf!=='todos'&&!leaf)));
  const visible=c=>valid.some(p=>matchesCategory(p,c.slug));
  const markup=roots.filter(visible).map((root,i)=>{
   const children=categoryTree.filter(c=>c.parent_slug===root.slug&&visible(c));
-  const id='vellor-menu-'+i,selected=pageParent===root.slug;
-  return `<li class="vellor-menu-item" data-category="${htmlEsc(root.slug)}"><button type="button" class="vellor-menu-trigger ${selected?'active':''}" aria-expanded="false" aria-controls="${id}">${htmlEsc(root.name)}</button><div class="vellor-mega-menu" id="${id}" hidden><div class="vellor-mega-inner"><div class="vellor-mega-label">${htmlEsc(root.name)}</div><div class="vellor-mega-links">${children.map(c=>`<a href="${htmlEsc(categoryUrl(root.slug,c.slug))}">${htmlEsc(c.name)}</a>`).join('')}<a class="vellor-menu-all" href="${htmlEsc(categoryUrl(root.slug,'todos'))}">Ver tudo <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></div></div></div></li>`;
+  const id='vellor-menu-'+i,selected=pageParent===root.slug&&department===menuDepartment;
+  const styleLinks=root.slug==='vestuario'?FASHION_STYLES.filter(([id])=>valid.some(p=>matchesCategory(p,root.slug)&&styleMatches(p,id))).map(([id,label])=>`<a href="${htmlEsc(styleUrl(id,menuDepartment))}">${htmlEsc(label)}</a>`).join(''):'';
+  return `<li class="vellor-menu-item" data-category="${htmlEsc(root.slug)}"><button type="button" class="vellor-menu-trigger ${selected?'active':''}" aria-expanded="false" aria-controls="${id}">${htmlEsc(root.name)}</button><div class="vellor-mega-menu" id="${id}" hidden><div class="vellor-mega-inner"><div class="vellor-mega-label">${htmlEsc(root.name)}${styleLinks?`<div class="vellor-style-links">${styleLinks}</div>`:""}</div><div class="vellor-mega-links">${children.map(c=>`<a href="${htmlEsc(categoryUrl(root.slug,c.slug,menuDepartment))}">${htmlEsc(c.name)}</a>`).join('')}<a class="vellor-menu-all" href="${htmlEsc(categoryUrl(root.slug,'todos',menuDepartment))}">Ver tudo <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></div></div></div></li>`;
  }).join('');
  if(categories.dataset.markup!==markup){categories.innerHTML=markup;categories.dataset.markup=markup;setCategoryMenu(openCategory&&roots.some(c=>c.slug===openCategory&&visible(c))?openCategory:null);}
  bindCategoryMenu();
- nav.hidden=isCart;document.getElementById('vellor-departments').hidden=isCart;document.querySelectorAll('#vellor-departments a').forEach(a=>{if(a.dataset.department===(department||'todos'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('vellor-all-products').href='/produtos'+departmentSuffix;if(isCart)setCategoryMenu(null);
+ nav.hidden=isCart||!menuDepartment||!markup;document.getElementById('vellor-departments').hidden=isCart;document.querySelectorAll('#vellor-departments a').forEach(a=>{if(a.dataset.department===(department||'todos'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('vellor-all-products').href='/produtos'+departmentSuffix;if(isCart)setCategoryMenu(null);
  panel.hidden=isCart||!invalid;
  document.getElementById('catalog-page').hidden=isCart||invalid;
  document.getElementById('vellor-category-breadcrumb').hidden=!pageParent||isCart;
  const crumb=document.getElementById('vellor-parent-crumb');crumb.textContent=parent?.name||'Categoria';crumb.href=parent?categoryUrl(parent.slug):'/';
  document.getElementById('vellor-leaf-crumb').textContent=pageLeaf?(leaf?.name||'Todos os produtos'):'';
- document.querySelector('#colecao h1').textContent=pageParent?(leaf?.name||parent?.name||'Produtos'):'Produtos';
+ document.querySelector('#colecao h1').textContent=selectedStyle?(FASHION_STYLES.find(([id])=>id===selectedStyle)?.[1]||'Produtos'):pageParent?(leaf?.name||parent?.name||'Produtos'):'Produtos';
  if(invalid)document.getElementById('vellor-subcategory-title').textContent='Categoria não encontrada';
  const name=department==='masculino'?'VELLOR Menswear':department==='feminino'?'VELLOR Woman Wear':'VellorWear';
  if(pageParent)document.title=(leaf?.name||parent?.name||'Categoria')+' — '+name;else document.title=name+' — Moda Masculina e Feminina';
@@ -153,7 +162,7 @@ function modelsSorted(){
  const max=document.getElementById('max-price').value,search=normalize(document.getElementById('search').value).trim(),color=normalize(document.getElementById('color').value),size=document.getElementById('size').value,searchCategory=categoryForSearch(search),sort=document.getElementById('sort').value;
  const entries=[];
  for(const p of models){
-  if(!departmentMatches(p))continue;
+  if(!departmentMatches(p)||selectedStyle&&!styleMatches(p,selectedStyle))continue;
   if(!matchesCategory(p,searchCategory||active))continue;
   const all=groupFor(p);
   if(!productMatchesSearch(p,all,search))continue;
@@ -185,7 +194,7 @@ function selectFeatured(items,roots,rootOf,rank){
  }
  return selected;
 }
-function isFeaturedView(){return !department&&!pageParent&&!fullCatalog&&active==='Todos'&&['search','max-price','color','size'].every(id=>!document.getElementById(id).value.trim())&&document.getElementById('sort').value==='featured'}
+function isFeaturedView(){return !selectedStyle&&!department&&!pageParent&&!fullCatalog&&active==='Todos'&&['search','max-price','color','size'].every(id=>!document.getElementById(id).value.trim())&&document.getElementById('sort').value==='featured'}
 let firstCatalogPaint=true,catalogPaintGeneration=0;
 // Keep the complete ordering established before painting. Append only, never reshuffle initial cards.
 function paintCatalogCards(grid,markup,cards){
@@ -381,7 +390,7 @@ document.addEventListener('click',e=>{
  case 'reset':resetFilters();break;
  case 'coupon':applyCoupon();break;
  case 'checkout':goCheckout();break;
- case 'menu':document.getElementById('vellor-root-nav').scrollIntoView({behavior:'smooth'});document.querySelector('.vellor-menu-trigger')?.focus({preventScroll:true});break;
+ case 'menu':document.getElementById('vellor-departments').scrollIntoView({behavior:'smooth'});document.querySelector('#vellor-departments a[data-department="'+(department||'masculino')+'"]')?.focus({preventScroll:true});break;
  case 'support':document.getElementById('vellor-support-toggle')?.click();break;
  case 'backdrop':if(e.target===el)closeProduct();break;
  case 'product-close':closeProduct();break;
@@ -402,7 +411,7 @@ document.getElementById('grid').addEventListener('click',event=>{const trigger=e
 document.getElementById('product-modal').addEventListener('cancel',()=>{document.body.classList.remove('lock')});
 window.addEventListener('hashchange',syncCartRoute);
 try{coupon=sessionStorage.getItem('pg-goston-cupom')||''}catch{}
-render();syncCartRoute();
+bindDepartmentTheme();render();syncCartRoute();
 
 function decodeCatalogPage(page){
  if(Array.isArray(page.products))return page;
