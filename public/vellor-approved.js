@@ -275,7 +275,7 @@ function renderCart(){
       <div class="cart-row-product">
         <div class="cart-row-image"><img src="${htmlEsc(p.image_url)}" alt="${htmlEsc(p.name)}" data-vellor-photo="cart" loading="lazy"></div>
         <div><h3 class="cart-row-name">${htmlEsc(p.name)}</h3><p class="cart-row-var">${htmlEsc(p.variant)}${other}<br>SKU: ${htmlEsc(p.sku)}</p>
-        <p class="cart-row-delivery ${dl.pending?'pending':''}">${deliveryIcon()}<span><strong>Prazo de entrega:</strong> ${htmlEsc(dl.label)}<br><small>${dl.pending?'Cadastro pendente':'Prazo estimado'}</small></span></p></div>
+        <p class="cart-row-delivery ${dl.pending?'pending':''}">${deliveryIcon()}<span><strong>Prazo de entrega:</strong> ${htmlEsc(dl.label)}${dl.pending?'':'<br><small>Prazo estimado</small>'}</span></p></div>
       </div>
       <div class="cart-row-price"><span class="cart-mobile-label">Valor unitário</span>${MONEY(unit)}${affiliatePriceLabel(unit)}</div>
       <div class="cart-quantity-block"><span class="cart-mobile-label">Quantidade</span><div class="cart-qty"><button type="button" aria-label="Diminuir quantidade de ${htmlEsc(p.name)}" data-vellor-action="decrease" data-vellor-index="${i}">−</button><span>${c.qty}</span><button type="button" aria-label="Aumentar quantidade de ${htmlEsc(p.name)}" data-vellor-action="increase" data-vellor-index="${i}">+</button></div><button type="button" class="cart-remove" data-vellor-action="remove" data-vellor-index="${i}">Remover</button></div>
