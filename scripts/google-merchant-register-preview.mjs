@@ -1,6 +1,58 @@
 // Explicit one-time preview gate; never runs on production or other branches.
 import {readCatalog,catalogPlan,listMerchantSources} from '../lib/google-merchant-catalog.mjs';
 import {createMerchantClient,ensureRegistration} from '../lib/google-merchant.mjs';
+import pg from 'pg';
+import {normalizePgConnectionString} from '../lib/postgres-ssl.mjs';
+import {createYouDrawClient} from '../lib/youdraw-client.mjs';
+import {quoteMerchantShipping} from '../lib/google-merchant-catalog.mjs';
+
+// Public YouDraw apparel tariff table, used ONLY as an independent diagnostic reference.
+// https://youdraw.tawk.help/article/novo-frete-fixo-e-adicional-personalizado-por-região-do-brasil
+// A match at sampled CEPs never proves complete regional coverage or delivery time bounds.
+const sampleRegions=[
+ ['SP','01001000',1395],['SE_EX_SP','20040002',1820],
+ ['CO','70040900',2130],['S','80020000',1895],
+ ['N','69005010',3095],['NE','50030010',3095]
+];
+async function readApprovedSample(rows){
+ const skus=rows.filter(p=>/camiseta/i.test(p.name||'')).map(p=>p.sku);
+ if(!skus.length)throw Error('MERCHANT_NO_PUBLIC_APPAREL_SAMPLE');
+ if(!process.env.DATABASE_URL)throw Error('MERCHANT_SAMPLE_DATABASE_UNAVAILABLE');
+ const pool=new pg.Pool({connectionString:normalizePgConnectionString(process.env.DATABASE_URL),max:1,connectionTimeoutMillis:8000,ssl:{rejectUnauthorized:true}});
+ let c;
+ try{
+  c=await pool.connect();
+  await c.query('BEGIN READ ONLY');
+  await c.query("SET LOCAL statement_timeout='10000ms'");
+  const result=await c.query("SELECT DISTINCT ON (v.product_id) v.product_id,r.external_sku FROM product_variants v JOIN youdraw_variant_refs r ON r.variant_id=v.id JOIN products p ON p.id=v.product_id JOIN suppliers s ON s.id=p.supplier_id WHERE v.sku=ANY($1::text[]) AND p.active AND NOT p.hidden AND v.active AND v.supplier_available AND s.integration_provider='youdraw' AND s.status='active' AND COALESCE(p.supplier_listing_status,'approved')='approved' AND p.launch_archived_at IS NULL AND s.launch_archived_at IS NULL AND v.supplier_retired_at IS NULL ORDER BY v.product_id,v.sku LIMIT 2",[skus]);
+  await c.query('ROLLBACK');
+  const refs=result.rows.map(x=>x.external_sku);
+  if(refs.length!==2||new Set(refs).size!==2||refs.some(x=>typeof x!=='string'||!x))throw Error('MERCHANT_SAMPLE_MAPPING_UNAVAILABLE');
+  return refs;
+ }finally{if(c){try{await c.query('ROLLBACK')}catch{}c.release(true)}await pool.end()}
+}
+async function probeLiveFreight(rows){
+ const [a,b]=await readApprovedSample(rows);
+ const provider=createYouDrawClient();
+ const account=await provider.account();
+ if(account?.data?.environment!=='live'||account.data.livemode!==true)throw Error('MERCHANT_YOUDRAW_LIVE_UNVERIFIED');
+ let checked=0,matches=0,failed=0;
+ for(const [region,cep,base] of sampleRegions){
+  for(const qty of [1,2,3,4]){
+   const lines=qty===1?[{source_sku:a,qty:1}]:[{source_sku:a,qty:qty-1},{source_sku:b,qty:1}];
+   try{
+    const q=await quoteMerchantShipping(provider,cep,lines);
+    const supplierExpected=String(BigInt(base+(qty-1)*475)*10000n);
+    const customerExpected=qty===4?'0':supplierExpected;
+    const match=q.supplierPrice.amountMicros===supplierExpected&&q.price.amountMicros===customerExpected;
+    checked++;if(match)matches++;
+    console.log('[merchant] FREIGHT_SAMPLE '+JSON.stringify({region,quantity:qty,supplierMicros:q.supplierPrice.amountMicros,customerMicros:q.price.amountMicros,deliveryDays:q.deliveryDays,referenceMatch:match}));
+   }catch(e){failed++;console.log('[merchant] FREIGHT_SAMPLE_UNVERIFIED '+JSON.stringify({region,quantity:qty,status:Number.isInteger(e?.status)?e.status:'INVALID_QUOTE'}))}
+  }
+ }
+ console.log('[merchant] FREIGHT_SAMPLE_SUMMARY '+JSON.stringify({checked,matches,failed,fullCoverageVerified:false}));
+}
+
 if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='vellor-merchant-registration-20261203'){
  try{
   const client=await createMerchantClient();
@@ -9,11 +61,13 @@ if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='vell
   console.log('[merchant] REGISTRATION_'+result.status.toUpperCase());
   const sources=await listMerchantSources(client);
   console.log('[merchant] DATA_SOURCES_READ_OK '+JSON.stringify({count:sources.length,primaryApi:sources.filter(s=>s.input==='API'&&s.primaryProductDataSource).length}));
-  const plan=catalogPlan(await readCatalog());
+  const rows=await readCatalog();
+  const plan=catalogPlan(rows);
   console.log('[merchant] CATALOG_PLAN '+JSON.stringify({offers:plan.offers.length,blocked:plan.blocked}));
   const settings=await client.shippingSettings();
   if(settings.ok)console.log('[merchant] SHIPPING_READ_OK '+JSON.stringify({serviceCount:Array.isArray(settings.data.services)?settings.data.services.length:0,hasEtag:typeof settings.data.etag==='string'}));
   else {console.log('[merchant] SHIPPING_READ_'+settings.status+'_'+settings.reason);process.exitCode=1;}
+  try{await probeLiveFreight(rows)}catch(e){console.log('[merchant] FREIGHT_PROBE_UNVERIFIED '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:Number.isInteger(e?.status)?'HTTP_'+e.status:'UNAVAILABLE'));}
   // Do not proceed to existing build migrations or publish until shipping coverage is verified.
   console.log('[merchant] READ_ONLY_PREVIEW_SHIPPING_COVERAGE_PENDING');process.exitCode=1;
  }catch(e){console.error('[merchant] '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNEXPECTED_ERROR'));process.exitCode=1;}
