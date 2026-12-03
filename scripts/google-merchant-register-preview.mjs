@@ -9,7 +9,8 @@ import {maxModelFreight} from '../lib/google-merchant-catalog.mjs';
 
 // The sample is a regional estimate, not an exhaustive inventory of all Brazilian CEPs.
 // One approved variant per product model is used; variants and mixed baskets may vary.
-const sampleRegions=[['SP','01001000'],['Sudeste sem SP','20040002'],['Centro-Oeste','70040900'],['Sul','80020000'],['Norte','69005010'],['Nordeste','50030010']];
+// Resume only the outstanding Northeast sample from deployment dpl_HUb1zi1t1W7EbB5upbwNf5psjybe.
+const sampleRegions=[['Nordeste','50030010']];
 async function readModelScope(rows){
  const skus=rows.map(p=>p.sku);
  if(!skus.length||!process.env.DATABASE_URL)throw Error('MERCHANT_SAMPLE_DATABASE_UNAVAILABLE');
@@ -37,6 +38,8 @@ async function readModelScope(rows){
 }
 async function probeLiveFreight(rows){
  const {modelSkus,others}=await readModelScope(rows);
+ if(rows.length!==548||modelSkus.length!==30||others!==0)throw Error('MERCHANT_RESUME_SCOPE_CHANGED');
+ console.log('[merchant] RESUME_SCOPE_COUNTS_MATCH '+JSON.stringify({publicOffers:rows.length,models:modelSkus.length,previousCompleted:450,remaining:90,previousIdentityHashAvailable:false}));
  const provider=createYouDrawClient();
  const account=await provider.account();
  if(account?.data?.environment!=='live'||account.data.livemode!==true)throw Error('MERCHANT_YOUDRAW_LIVE_UNVERIFIED');
