@@ -24,3 +24,12 @@ test('processed product pagination rejects repeated records',async()=>{
  const client={products:async()=>({ok:true,data:{products:[{name:'same'}],nextPageToken:'next'}})};
  await assert.rejects(listMerchantProducts(client),/PRODUCTS_IDENTITY/);
 });
+
+test('Brazil API source may omit both language and feed label as documented; mixed country and partial restrictions are rejected',()=>{
+ const name='accounts/5923888310/dataSources/123';
+ const source={name,input:'API',primaryProductDataSource:{countries:['BR']}};
+ assert.equal(selectBrazilSource([source],'5923888310'),name);
+ for(const primaryProductDataSource of [{countries:['BR','US']},{countries:['BR'],feedLabel:'BR'},{countries:['BR'],contentLanguage:'en'},{countries:['BR'],feedLabel:'US',contentLanguage:'en'},{countries:['BR'],channel:'LOCAL_PRODUCTS'}]){
+  assert.throws(()=>selectBrazilSource([{...source,primaryProductDataSource}],'5923888310'),/SOURCE_UNVERIFIED/);
+ }
+});
