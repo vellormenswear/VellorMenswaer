@@ -83,4 +83,7 @@ if(['preview','production'].includes(process.env.VERCEL_ENV)&&process.env.VERCEL
   // Do not proceed to existing build migrations or publish until shipping coverage is verified.
   console.log('[merchant] READ_ONLY_DIAGNOSTIC_COMPLETE_RELEASE_NOT_AUTHORIZED');process.exitCode=1;
  }catch(e){console.error('[merchant] '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNEXPECTED_ERROR'));process.exitCode=1;}
+} else {
+ console.error('[merchant] DIAGNOSTIC_CONTEXT_MISMATCH_RELEASE_NOT_AUTHORIZED');
+ process.exitCode=1;
 }
