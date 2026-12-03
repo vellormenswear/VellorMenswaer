@@ -1,6 +1,7 @@
-// Explicit one-time preview gate; never runs on production or other branches.
+// Explicit diagnostic gate for this branch only, including production credentials when requested.
+// This build must fail before migrations, publication, or any writes.
 import {readCatalog,catalogPlan,listMerchantSources,listMerchantProducts,selectBrazilSource,reconcileMerchantCatalog} from '../lib/google-merchant-catalog.mjs';
-import {createMerchantClient,ensureRegistration,merchantAccount} from '../lib/google-merchant.mjs';
+import {createMerchantClient,merchantAccount} from '../lib/google-merchant.mjs';
 import pg from 'pg';
 import {normalizePgConnectionString} from '../lib/postgres-ssl.mjs';
 import {createYouDrawClient} from '../lib/youdraw-client.mjs';
@@ -53,20 +54,25 @@ async function probeLiveFreight(rows){
  console.log('[merchant] FREIGHT_SAMPLE_SUMMARY '+JSON.stringify({checked,matches,failed,fullCoverageVerified:false}));
 }
 
-if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='vellor-merchant-registration-20261203'){
+if(['preview','production'].includes(process.env.VERCEL_ENV)&&process.env.VERCEL_GIT_COMMIT_REF==='vellor-merchant-registration-20261203'){
+ process.exitCode=1;
+ console.log('[merchant] READ_ONLY_DIAGNOSTIC_ENV '+process.env.VERCEL_ENV);
  try{
   const client=await createMerchantClient();
   console.log('[merchant] AUTHENTICATION_OK');
-  const result=await ensureRegistration(client,{report:(step,status,reason)=>console.log('[merchant] '+step+' HTTP_'+status+' '+reason)});
-  console.log('[merchant] REGISTRATION_'+result.status.toUpperCase());
+  const linked=await client.registrationAccount();
+  if(!linked.ok||linked.data?.name!=='accounts/'+merchantAccount)throw Error('MERCHANT_REGISTRATION_NOT_VERIFIED');
+  console.log('[merchant] REGISTRATION_VERIFIED');
   const sources=await listMerchantSources(client);
   console.log('[merchant] DATA_SOURCES_READ_OK '+JSON.stringify({count:sources.length,primaryApi:sources.filter(s=>s.input==='API'&&s.primaryProductDataSource).length}));
+  console.log('[merchant] SOURCE_SCOPE '+JSON.stringify(sources.map(s=>({api:s.input==='API',primary:!!s.primaryProductDataSource,channel:s.primaryProductDataSource?.channel??null,feedLabel:s.primaryProductDataSource?.feedLabel??null,language:s.primaryProductDataSource?.contentLanguage??null,countries:s.primaryProductDataSource?.countries??[]}))));
   const rows=await readCatalog();
   const plan=catalogPlan(rows);
   console.log('[merchant] CATALOG_PLAN '+JSON.stringify({offers:plan.offers.length,blocked:plan.blocked}));
   try{
-   const source=selectBrazilSource(sources,merchantAccount);
    const products=await listMerchantProducts(client);
+   console.log('[merchant] PROCESSED_PRODUCTS_READ_OK '+JSON.stringify({count:products.length}));
+   const source=selectBrazilSource(sources,merchantAccount);
    const diff=reconcileMerchantCatalog(plan,products,source);
    console.log('[merchant] CATALOG_RECONCILIATION '+JSON.stringify({remote:products.length,insert:diff.insert.length,refresh:diff.refresh.length,staleCandidates:diff.stale.length,writes:0}));
   }catch(e){console.log('[merchant] CATALOG_RECONCILIATION_UNVERIFIED '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNAVAILABLE'));}
@@ -75,6 +81,6 @@ if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='vell
   else {console.log('[merchant] SHIPPING_READ_'+settings.status+'_'+settings.reason);process.exitCode=1;}
   try{await probeLiveFreight(rows)}catch(e){console.log('[merchant] FREIGHT_PROBE_UNVERIFIED '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:Number.isInteger(e?.status)?'HTTP_'+e.status:'UNAVAILABLE'));}
   // Do not proceed to existing build migrations or publish until shipping coverage is verified.
-  console.log('[merchant] READ_ONLY_PREVIEW_SHIPPING_COVERAGE_PENDING');process.exitCode=1;
+  console.log('[merchant] READ_ONLY_DIAGNOSTIC_COMPLETE_RELEASE_NOT_AUTHORIZED');process.exitCode=1;
  }catch(e){console.error('[merchant] '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNEXPECTED_ERROR'));process.exitCode=1;}
 }
