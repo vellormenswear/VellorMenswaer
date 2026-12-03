@@ -232,7 +232,7 @@ function flipDetailPhoto(button){const target=button.dataset.back==='true'?selec
 function changeVariant(sku){const p=bySku(sku);if(p){selected=p;selectedSize='';tr('product.variant',{sku:p.sku});renderModal()}else te('product.variant','VARIANT_NOT_FOUND','Variacao indisponivel',{sku})}
 function closeProduct(){const modal=document.getElementById('product-modal');if(modal.open)modal.close()}
 document.getElementById('product-modal').addEventListener('close',()=>{document.body.classList.remove('lock');if(previousProductFocus?.isConnected&&previousProductFocus.getClientRects().length)previousProductFocus.focus({preventScroll:true});previousProductFocus=null});
-function addProduct(buy){const p=selected;if(!available(p)){te('cart.blocked','PRODUCT_NOT_AVAILABLE','Produto indisponivel.');return}const sizes=sizesFor(p).length>0;if(sizes&&(!selectedSize||!sizesFor(p).includes(selectedSize))){te('cart.blocked','SIZE_REQUIRED','Selecione um tamanho antes de adicionar ao carrinho.',{sku:p.sku});alert('Selecione um tamanho para continuar.');document.getElementById('modal-size')?.focus({preventScroll:true});return}if(buy){try{sessionStorage.setItem('vellor-direct-buy',JSON.stringify([{sku:p.sku,size:selectedSize,qty:1}]))}catch{alert('Não foi possível iniciar a compra. Tente novamente.');return}closeProduct();goCheckout(true);return}const existed=cart.find(x=>x.sku===p.sku&&x.size===selectedSize);if(existed){existed.qty=Math.min(existed.qty+1,10)}else cart.push({sku:p.sku,size:selectedSize,qty:1});save();ts('cart.added',{sku:p.sku,quantity:existed?existed.qty:1});closeProduct();openCart()}
+function addProduct(buy){const p=selected;if(!available(p)){te('cart.blocked','PRODUCT_NOT_AVAILABLE','Produto indisponivel.');return}const sizes=sizesFor(p).length>0;if(sizes&&(!selectedSize||!sizesFor(p).includes(selectedSize))){te('cart.blocked','SIZE_REQUIRED','Selecione um tamanho antes de adicionar ao carrinho.',{sku:p.sku});alert('Selecione um tamanho para continuar.');document.getElementById('modal-size')?.focus({preventScroll:true});return}if(buy){try{sessionStorage.setItem('vellor-direct-buy',JSON.stringify([{sku:p.sku,size:selectedSize,qty:1}]))}catch{alert('Não foi possível iniciar a compra. Tente novamente.');return}closeProduct();goDirectCheckout();return}const existed=cart.find(x=>x.sku===p.sku&&x.size===selectedSize);if(existed){existed.qty=Math.min(existed.qty+1,10)}else cart.push({sku:p.sku,size:selectedSize,qty:1});save();ts('cart.added',{sku:p.sku,quantity:existed?existed.qty:1});closeProduct();openCart()}
 
 // Supplier-owned delivery terms. Backend app uses preparation_days,
 // delivery_days_min, delivery_days_max; never substitute old catalog estimates.
@@ -314,25 +314,26 @@ function closeCart(){
   else syncCartRoute();
 }
 
-async function goCheckout(direct=false){
- const destination=direct?'/finalizar?buy=1':'/finalizar';
- if(!direct){if(!catalogLoaded||catalogFailed||cart.some(i=>!bySku(i.sku))){te('cart.blocked','PRODUCT_NOT_AVAILABLE','Há itens indisponíveis.');return}if(!cart.length){te('cart.blocked','EMPTY_CART','Carrinho vazio.');return}save();}tr('checkout.opened',{item_count:direct?1:cart.length});
+async function goCheckout(){
+ if(!catalogLoaded||catalogFailed||cart.some(i=>!bySku(i.sku))){te('cart.blocked','PRODUCT_NOT_AVAILABLE','Há itens indisponíveis.');return}if(!cart.length){te('cart.blocked','EMPTY_CART','Carrinho vazio.');return}tr('checkout.opened',{item_count:cart.length});
+ save();
  const button=document.getElementById('finish-btn');
  if(button){button.disabled=true;button.setAttribute('aria-busy','true');}
  try{
   const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
   if(!response.ok){te('checkout.auth','AUTH_HTTP_ERROR','Falha ao verificar sessao.',{status:response.status});throw new Error('Não foi possível verificar a sessão.');}
   const session=await response.json();
-  if(!session.user){tr('checkout.auth',{status:'login_required'});window.location.assign('/conta?next='+encodeURIComponent(destination));return;}ts('checkout.auth',{status:'authenticated'});
-  window.location.assign(destination);
+  if(!session.user){tr('checkout.auth',{status:'login_required'});window.location.assign('/conta?next=%2Ffinalizar');return;}ts('checkout.auth',{status:'authenticated'});
+  window.location.assign('/finalizar');
  }catch(e){
   te('checkout.auth','AUTH_CHECK_FAILED',e.message);
   // Se a sessão não puder ser verificada, mostrar primeiro login/cadastro.
-  window.location.assign('/conta?next='+encodeURIComponent(destination));
+  window.location.assign('/conta?next=%2Ffinalizar');
  }finally{
   if(button){button.disabled=false;button.removeAttribute('aria-busy');}
  }
 }
+function goDirectCheckout(){tr('checkout.opened',{item_count:1});window.location.assign('/finalizar?buy=1');}
 function applyCoupon(){if(affiliateApproved)return;coupon=String(document.getElementById('cart-coupon').value||'').trim().toUpperCase().slice(0,70);try{sessionStorage.setItem('pg-goston-cupom',coupon)}catch{}checkQuote()}
 function cartQuoteDisplay(q){
  const freightPending=q.total_cents===null;

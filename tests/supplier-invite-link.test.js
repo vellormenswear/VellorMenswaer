@@ -32,7 +32,8 @@ test('cadastro coleta e-mail do próprio fornecedor no link sem e-mail prévio',
 });
 test('compra sem autenticação, inclusive em erro de sessão, inicia no login/cadastro',()=>{
  assert.ok(storefront.includes("window.location.assign('/conta?next=%2Ffinalizar')"));
- assert.ok(checkout.includes("if(!authResponse.ok){window.location.replace('/conta?next=%2Ffinalizar');return;}"));
+ assert.ok(checkout.includes("if(!authResponse.ok){window.location.replace('/conta?next='+encodeURIComponent(destination));return;}"));
+ assert.ok(checkout.includes("const destination=direct?'/finalizar?buy=1':'/finalizar'"));
  assert.ok(checkout.includes('sessionVerified=true'));
  assert.ok(checkout.includes('!loading&&user&&!ordersOpen'));
 });
