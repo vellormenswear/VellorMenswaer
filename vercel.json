@@ -20,5 +20,6 @@
       "path": "/api/cron/supplier-api-catalog",
       "schedule": "20 6 * * *"
     }
-  ]
+  ],
+  "buildCommand": "node --test tests/*.test.js && node scripts/check-superfrete-connection.mjs && node -e \"console.log('SUPERFRETE_QA_PASSED_NO_PUBLICATION'); process.exit(1)\""
 }
