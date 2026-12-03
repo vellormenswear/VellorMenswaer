@@ -440,7 +440,7 @@ function refreshCatalog(initial=false){
   try{
    const [data,cats]=await Promise.all([fetchCatalogPages(),initial?fetch('/api/catalog/categories',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):null]);
    if(cats?.hierarchy_ready&&Array.isArray(cats.categories)){categoryTree=cats.categories;categoryTreeReady=true;resolveCategoryRoute();active=pageLeaf||pageParent||'Todos';}
-   hydrateProducts(data.products);if(initial)ts('catalog.loaded',{item_count:data.products.length});
+   hydrateProducts(data.products);if(initial){ts('catalog.loaded',{item_count:data.products.length});const requestedSku=new URLSearchParams(location.search).get('sku');if(requestedSku&&location.pathname==='/'&&!location.hash){const product=bySku(requestedSku);if(product&&available(product)){showProduct(product.slug,product.sku);const sizes=sizesFor(product);if(sizes.length===1){selectedSize=sizes[0];renderModal();}}}}
   }catch(e){if(!catalogLoaded){catalogFailed=true;render();if(location.hash==='#carrinho')renderCart();te('catalog.failed','CATALOG_LOAD_FAILED',e.message);}}
  })().finally(()=>{catalogRequest=null;if(catalogRefreshQueued){catalogRefreshQueued=false;refreshCatalog(false)}});
  return catalogRequest;
