@@ -21,7 +21,7 @@ test('already registered does not POST; different account fails',async()=>{
  client.registrationAccount=async()=>({ok:true,data:{name:'accounts/999'}});await assert.rejects(ensureRegistration(client),/DIFFERENT_ACCOUNT/);assert.equal(writes,0);
 });
 test('register uses only approved account and developer contact',async()=>{
- const calls=[];const fetchImpl=async(url,init)=>{calls.push([url,init]);if(url.endsWith('/token'))return Response.json({access_token:'fake-token'});if(url.endsWith('Registration'))return Response.json({error:{status:'UNAUTHENTICATED'}},{status:401});return Response.json({name:'accounts/5923888310/developerRegistration',gcpIds:[project]});};
+ const calls=[];const fetchImpl=async(url,init)=>{calls.push([url,init]);if(url.endsWith('/token'))return Response.json({access_token:'fake-token'});if(url.endsWith('Registration'))return calls.length===2?Response.json({error:{status:'UNAUTHENTICATED'}},{status:401}):Response.json({name:'accounts/5923888310'});return Response.json({name:'accounts/5923888310/developerRegistration',gcpIds:['123456789012']});};
  const client=await createMerchantClient({raw,fetchImpl});assert.deepEqual(await ensureRegistration(client),{status:'registered'});
  assert.equal(calls[2][0],'https://merchantapi.googleapis.com/accounts/v1/accounts/5923888310/developerRegistration:registerGcp');
  assert.deepEqual(JSON.parse(calls[2][1].body),{developerEmail:'contato@vellorwear.com.br'});
@@ -29,3 +29,5 @@ test('register uses only approved account and developer contact',async()=>{
 test('permission denied prevents registration and no raw response is logged',async()=>{
  let writes=0;await assert.rejects(ensureRegistration({registrationAccount:async()=>({ok:false,status:403,reason:'PERMISSION_DENIED'}),register:async()=>{writes++}}),/403_PERMISSION_DENIED/);assert.equal(writes,0);
 });
+
+test('accepted registration with propagation pending is not claimed verified',async()=>{const client={registrationAccount:async()=>({ok:false,status:401,reason:'UNAUTHENTICATED'}),register:async()=>({ok:true,data:{name:'accounts/5923888310/developerRegistration',gcpIds:['123456789012']}})};assert.deepEqual(await ensureRegistration(client),{status:'registration_accepted_pending_verification'});});
