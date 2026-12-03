@@ -9,5 +9,5 @@ globalThis.VellorDeliveryDate=function(min,max=min,now=new Date()){
  function end(n){const d=new Date(start);while(n>0){d.setUTCDate(d.getUTCDate()+1);if(!Number.isFinite(d.getTime()))return null;if(d.getUTCDay()!==0&&d.getUTCDay()!==6&&!holidays.has((d.getUTCMonth()+1)+'-'+d.getUTCDate()))n--;}return d;}
  const a=end(min),b=end(max);if(!a||!b)return 'Prazo em atualização';
  const format=d=>[String(d.getUTCDate()).padStart(2,'0'),String(d.getUTCMonth()+1).padStart(2,'0'),d.getUTCFullYear()].join('/');
- return 'Previsão de entrega entre '+format(a)+' e '+format(b);
+ return a.getTime()===b.getTime()?'Previsão de entrega: '+format(a):'Previsão de entrega entre '+format(a)+' e '+format(b);
 };

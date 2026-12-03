@@ -1,3 +1,5 @@
+/* Regra visual: todo gradiente institucional usa as cores do tema ativo; sem campanha, usa a paleta oficial. Recalcular também em escopos de prévia. */
+:root,[data-season]{--vll-brand-gradient:linear-gradient(90deg,var(--season-left,#10362c) 0%,var(--season-mid,#242326) 50%,var(--season-right,#401328) 100%)}
 [data-season="reveillon"]{--season-left:#142538;--season-mid:#24272e;--season-right:#34303e;--season-accent:#e6d8bb;--season-ornament:url('/campaign-balls.svg?v=7')}
 [data-season="carnaval"]{--season-left:#103b36;--season-mid:#252334;--season-right:#421c46;--season-accent:#e1bb68;--season-ornament:url('/campaign-confetti.svg?v=7')}
 [data-season="pascoa"]{--season-left:#483024;--season-mid:#34272c;--season-right:#38254c;--season-accent:#d8be8a;--season-ornament:url('/campaign-eggs.svg?v=7')}
@@ -144,3 +146,6 @@ vellor-seasonal-scene.campaign-ornament{width:150px;width:min(var(--scene-target
 @keyframes vll-fallback-fall{0%{transform:translate(-6px,-12px) rotate(0);opacity:0}15%{opacity:.8}85%{opacity:.75}100%{transform:translate(8px,120px) rotate(170deg);opacity:0}}
 @keyframes vll-fallback-bat{0%{transform:translate(-40px,25px);opacity:0}20%{opacity:.9}40%{transform:translate(0,12px) scaleY(.5)}60%{transform:translate(25px,23px)}100%{transform:translate(100px,3px) scaleY(.5);opacity:0}}
 .campaign-pix-price{display:block;color:#176347;font-size:.92rem;font-weight:600;line-height:1.35;margin:5px 0 2px}.detail-info .campaign-pix-price{font-size:1.08rem;margin:5px 0 12px}
+
+/* Faixas institucionais acompanham a campanha sem alterar o desenho padrão. */
+html[data-season] .brand-top,html[data-season] .vll-brand-top{background-image:var(--vll-brand-gradient)}

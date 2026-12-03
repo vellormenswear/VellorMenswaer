@@ -22,3 +22,8 @@ npm run build
 Migrações SQL históricas permanecem versionadas, sem execução de pagamentos pelos provedores aposentados. Nunca apague registros financeiros para limpar o catálogo. Use backup e uma operação de manutenção específica, conferindo contas administrativas e pendências de pagamento.
 
 Rotas administrativas: /admin, /admin/fornecedores, /admin/financeiro, /admin/infinitepay, /admin/atendimento. Rotas comerciais: /, /conta, /finalizar, /pagamento/grupos.
+
+## Regra visual permanente — gradientes institucionais
+
+- Todos os gradientes institucionais devem usar `--vll-brand-gradient` ou as mesmas variáveis `--season-left`, `--season-mid` e `--season-right` quando a geometria da transição exigir stops próprios. A paleta padrão aprovada é verde, centro escuro e vinho. Campanhas temáticas ativas herdam exclusivamente as cores já definidas no tema; desativar a campanha restaura a paleta padrão.
+- Não fixar novamente cores de gradientes institucionais em botões, cabeçalhos, rodapés, atendimento ou painéis. Preservar as transições, dimensões, fontes, estados de interação, cores semânticas e fundos neutros não institucionais. Não modificar regras de promoção, preços ou pagamentos para aplicar um tema.

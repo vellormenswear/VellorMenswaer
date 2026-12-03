@@ -280,7 +280,7 @@ body{background:#faf9f6;color:#15241e;font-size:14px}
  .vll-account-app .navtabs button,.vll-account-app .navtabs a{max-width:100%;white-space:normal}
 }
 
-:root{--vll-brand-gradient:linear-gradient(90deg,#10362c 0%,#242326 50%,#401328 100%)}
+:root,[data-season]{--vll-brand-gradient:linear-gradient(90deg,var(--season-left,#10362c) 0%,var(--season-mid,#242326) 50%,var(--season-right,#401328) 100%)}
 .vll-site-header,.vll-app-footer{background-color:#10362c;background-image:var(--vll-brand-gradient);background-size:100% 100%;}
 
 /* Harmonização de controles internos; não altera cabeçalhos, logotipos ou campanhas. */
@@ -292,9 +292,9 @@ body{background:#faf9f6;color:#15241e;font-size:14px}
 .vll-admin-app .sidebar{background:var(--vll-brand-gradient)}.vll-admin-app .sidebar button.active,.vll-admin-app .sidebar button.active svg{color:var(--gold)}.vll-admin-app .app-quicklinks a{color:var(--green)}.vll-admin-app .field input:focus-visible,.vll-admin-page .field input:focus-visible,.vll-account-app .field input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.vll-order-section .rowitems>span{min-width:0}.vll-admin-app .btn.danger,.vll-admin-page .btn.danger{border-color:#9a5148;color:#9a5148!important}.vll-trust-grid>div.vll-trust-item{cursor:default}
 
 /* Cores institucionais das abas internas; sem alterar medidas, estrutura ou estados funcionais. */
-.vll-admin-app .navtabs button.active,.vll-admin-page .navtabs button.active,.vll-supplier-app .navtabs button.active,.vll-admin-app .app-order-filter-chip.active{background:var(--vll-brand-gradient);border-color:#401328;color:#fff}
+.vll-admin-app .navtabs button.active,.vll-admin-page .navtabs button.active,.vll-supplier-app .navtabs button.active,.vll-admin-app .app-order-filter-chip.active{background:var(--vll-brand-gradient);border-color:var(--season-right,#401328);color:#fff}
 
-.vll-account-app .btn:not(.gold):not(.ghost):not(.danger){background:var(--vll-brand-gradient);border-color:#401328;color:#fff}
+.vll-account-app .btn:not(.gold):not(.ghost):not(.danger){background:var(--vll-brand-gradient);border-color:var(--season-right,#401328);color:#fff}
 .vll-account-app .vll-auth-tabs button.active{background:var(--vll-brand-gradient);color:#fff}
 
 /* Address headings preserve the existing tag and allow long names to wrap without overlap. */
