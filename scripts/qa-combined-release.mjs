@@ -39,6 +39,7 @@ try{
    else if(path==='catalog/categories')data={hierarchy_ready:true,categories:cats};
    else if(path==='store/status')data={orders_open:true};
    else if(path==='store/campaign')data={campaign,revision:campaign?.theme||'default'};
+   else if(path==='admin/campaigns')data={campaigns:[],products:[],reminders:[]};
    else if(path==='admin/dashboard')data={totals:{},status:[],recent:[],requests:[]};
    else if(path==='admin/shipping-deadlines')data={orders:[],totals:{all:0,late:0,urgent:0,on_track:0}};
    else if(path==='admin/products')data={products:[],variants:[],images:[],categories:cats,suppliers:[{id:'032f0d63-b791-40c4-a004-4da59aca10b0',business_name:'Vellorsnekers',status:'active',integration_provider:null},{id:'22222222-2222-4222-8222-222222222222',business_name:'Fornecedor QA',status:'active',integration_provider:null}]};
@@ -50,7 +51,7 @@ try{
    else data={items:[],requests:[],threads:[],messages:[],notifications:[]};
    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
   });
-  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
+  const page=await ctx.newPage();page.on('pageerror',e=>{errors.push(e.message);console.error('QA_BROWSER_ERROR',width,e.message)});
   try{
    await page.goto(origin);await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().waitFor({timeout:20000});
    await page.evaluate(c=>localStorage.setItem('goston-cart-preview',JSON.stringify(c)),cart);
