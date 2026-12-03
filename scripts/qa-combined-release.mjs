@@ -44,9 +44,9 @@ try{
   });
   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
   try{
-   await page.goto(origin);await page.locator('[data-product-sku="QA-SELECTED"]').first().waitFor({timeout:20000});
+   await page.goto(origin);await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().waitFor({timeout:20000});
    await page.evaluate(c=>localStorage.setItem('goston-cart-preview',JSON.stringify(c)),cart);
-   await page.reload();await page.locator('[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
+   await page.reload();await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
    assert.match(await page.locator('#detail').innerText(),/Previsão de entrega entre \d{2}\/\d{2}\/\d{4} e \d{2}\/\d{2}\/\d{4}/);
    await page.locator('[data-vellor-action="buy"]').click();await page.waitForURL(u=>u.pathname==='/conta'&&u.searchParams.get('next')==='/finalizar?buy=1');
    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('goston-cart-preview'))),cart);
