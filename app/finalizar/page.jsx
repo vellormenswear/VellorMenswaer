@@ -50,7 +50,7 @@ export default function Checkout(){const [user,setUser]=useState(null),[ordersOp
   return()=>{cancelled=true;clearTimeout(timer);controller.abort()};
  },[cart,coupon,address]);
  async function finalize(){if(!ready||sendingRef.current)return;sendingRef.current=true;try{setSending(true);setMessage('');setErrorCode('');trace('checkout.create.started',{item_count:cart.length});
-  const fingerprint=JSON.stringify([user.id,address,coupon,directRef.current?'direct':'cart',cart.map(i=>[i.sku,i.size||'',i.qty]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
+  const fingerprint=JSON.stringify([user.id,address,coupon,...(directRef.current?['direct']:[]),cart.map(i=>[i.sku,i.size||'',i.qty]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
   let previous=attemptRef.current;try{if(!previous)previous=JSON.parse(sessionStorage.getItem('vellor-checkout-attempt')||'null')}catch{}
   const attempt=previous?.fingerprint===fingerprint?previous:{fingerprint,key:crypto.randomUUID()};attemptRef.current=attempt;try{sessionStorage.setItem('vellor-checkout-attempt',JSON.stringify(attempt))}catch{}
   const r=await api('infinitepay/checkout-create',{items:cart,coupon,address_id:address,...(recipientCpf.trim()?{recipient_cpf:recipientCpf}:{}),trace_id:traceId(),idempotency_key:attempt.key,expected_total_cents:quote.total_cents,expected_pix_total_cents:quote.pix_total_cents??quote.total_cents});

@@ -4,8 +4,10 @@ globalThis.VellorDeliveryDate=function(min,max=min,now=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
  const get=k=>Number(parts.find(p=>p.type===k)?.value);
  const start=new Date(Date.UTC(get('year'),get('month')-1,get('day')));
- function end(n){const d=new Date(start);const weeks=Math.floor(n/5);if(weeks>0&&d.getUTCDay()>0&&d.getUTCDay()<6){d.setUTCDate(d.getUTCDate()+weeks*7);n%=5;}while(n>0){d.setUTCDate(d.getUTCDate()+1);if(d.getUTCDay()!==0&&d.getUTCDay()!==6)n--;}return d;}
- const a=end(min),b=end(max);
+ // Fixed national holidays; regional carrier calendars are not supplied by the quote.
+ const holidays=new Set(['1-1','4-21','5-1','9-7','10-12','11-2','11-15','11-20','12-25']);
+ function end(n){const d=new Date(start);while(n>0){d.setUTCDate(d.getUTCDate()+1);if(!Number.isFinite(d.getTime()))return null;if(d.getUTCDay()!==0&&d.getUTCDay()!==6&&!holidays.has((d.getUTCMonth()+1)+'-'+d.getUTCDate()))n--;}return d;}
+ const a=end(min),b=end(max);if(!a||!b)return 'Prazo em atualização';
  const format=d=>[String(d.getUTCDate()).padStart(2,'0'),String(d.getUTCMonth()+1).padStart(2,'0'),d.getUTCFullYear()].join('/');
  return 'Previsão de entrega entre '+format(a)+' e '+format(b);
 };
