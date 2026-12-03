@@ -1,3 +1,4 @@
+import {SNECKERS_SUPPLIER_ID,SNECKERS_TERMS_KEY} from '@/lib/superfrete-config.mjs';
 import {adminOrderActions} from '@/lib/admin-order-actions.mjs';
 import {createHash} from 'node:crypto';
 import {sql,transaction,audit,auditTx} from '@/lib/db';import {requireRole,requirePermission,hasPermission} from '@/lib/auth';
@@ -28,6 +29,7 @@ export async function GET(req,{params}){try{const u=await requireRole(req,staffR
   ensure(await hasPermission(u,'orders.read'),'Sem permissão de pedidos.',403);
   const r=await sql(`SELECT o.id,o.order_number,o.paid_at,o.created_at,o.status,o.payment_status,u.full_name AS customer_name,
    (SELECT count(*)::int FROM supplier_order_groups g WHERE g.order_id=o.id) AS shipment_count,
+   (SELECT max((g.items_snapshot->0->'superfrete'->'terms'->>'max')::int) FROM supplier_order_groups g WHERE g.order_id=o.id AND g.items_snapshot->0->'superfrete' IS NOT NULL AND g.fulfillment_status NOT IN ('shipped','delivered','canceled') AND g.posted_at IS NULL) AS acquisition_dispatch_days,
    (SELECT count(*)::int FROM supplier_order_groups g
     WHERE g.order_id=o.id AND (g.posted_at IS NOT NULL OR g.fulfillment_status IN ('shipped','delivered','canceled'))) AS shipments_finished
    FROM orders o JOIN users u ON u.id=o.customer_id
@@ -37,7 +39,7 @@ export async function GET(req,{params}){try{const u=await requireRole(req,staffR
   const orders=shippingAlerts(r.rows);
   return ok({orders,totals:{all:orders.length,late:orders.filter(x=>x.shipping_sla.alert==='late').length,
    urgent:orders.filter(x=>x.shipping_sla.alert==='urgent').length,on_track:orders.filter(x=>x.shipping_sla.alert==='on_track').length},
-   rule:'Até 72 horas corridas após a confirmação do pagamento',policy_href:'/entregas'});
+   rule:'Até 72 horas corridas após a confirmação do pagamento, salvo prazo informado para produtos sob demanda',policy_href:'/entregas'});
  }
  if(resource==='orders'){
   ensure(await hasPermission(u,'orders.read'),'Sem permissão.',403);
@@ -64,7 +66,8 @@ export async function GET(req,{params}){try{const u=await requireRole(req,staffR
   ensure(await hasPermission(u,'products.read'),'Sem permissão.',403);
   const summary=q.get('view')==='summary',productId=q.get('product_id');ensure(productId===null||uuid(productId),'Produto inválido.');
   const [products,variants,categories,images,suppliers]=await Promise.all([sql('SELECT p.*,c.name AS category,s.business_name AS supplier_name,s.status AS supplier_status,CASE WHEN EXISTS(SELECT 1 FROM supplier_submissions sub WHERE sub.product_id=p.id AND sub.supplier_id=p.supplier_id AND sub.integration_provider=\'api\') THEN \'api\' ELSE s.integration_provider END AS integration_provider,s.launch_archived_at AS supplier_archived_at FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN suppliers s ON s.id=p.supplier_id WHERE ((p.launch_archived_at IS NULL AND p.supplier_listing_status IS DISTINCT FROM \'deleted\') OR $1::boolean) AND ($2::uuid IS NULL OR p.id=$2) ORDER BY p.created_at DESC',[['admin','super_admin'].includes(u.role),productId]),sql('SELECT '+(summary?'v.product_id,v.sku,v.active,v.supplier_available,v.price_cents,v.supplier_cost_cents,v.stock_mode,v.stock,v.primary_image_url':'v.*')+',COALESCE(NULLIF(NULLIF(v.primary_image_url,\'\'),\'/product-images/sem-foto.svg\'),cover.url,NULLIF(v.primary_image_url,\'\')) AS catalog_image_url FROM product_variants v JOIN products p ON p.id=v.product_id LEFT JOIN LATERAL (SELECT url FROM product_images WHERE product_id=p.id AND variant_id IS NULL ORDER BY sort_order,created_at DESC LIMIT 1) cover ON true WHERE p.launch_archived_at IS NULL AND v.supplier_retired_at IS NULL AND ($1::uuid IS NULL OR p.id=$1) ORDER BY v.created_at ASC',[productId]),sql('SELECT * FROM categories ORDER BY sort_order,name'),summary?sql('SELECT DISTINCT ON (product_id) product_id,variant_id,url FROM product_images WHERE variant_id IS NULL AND ($1::uuid IS NULL OR product_id=$1) ORDER BY product_id,created_at DESC',[productId]):sql('SELECT * FROM product_images WHERE ($1::uuid IS NULL OR product_id=$1) ORDER BY created_at DESC',[productId]),['admin','super_admin'].includes(u.role)?sql("SELECT s.id,s.business_name,s.status,s.integration_provider FROM suppliers s LEFT JOIN users su ON su.id=s.user_id WHERE s.launch_archived_at IS NULL AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.launch_archived_at IS NULL AND su.suspended_at IS NULL)) ORDER BY s.business_name"):Promise.resolve({rows:[]})]);const byProduct=new Map();for(const v of variants.rows){if(!byProduct.has(v.product_id))byProduct.set(v.product_id,[]);byProduct.get(v.product_id).push(v)}const covers=new Map(images.rows.filter(i=>!i.variant_id).map(i=>[i.product_id,i.url]));
-  const models=products.rows.map(p=>{const vars=byProduct.get(p.id)||[];return {...p,...catalogPublication(p,vars),...(summary?{variant_count:vars.length,cover_url:vars.find(v=>v.primary_image_url&&v.primary_image_url!=='/product-images/sem-foto.svg')?.primary_image_url||covers.get(p.id)||vars[0]?.primary_image_url||null}:{})}});
+  const acquisition=!summary&&products.rows.some(p=>p.supplier_id===SNECKERS_SUPPLIER_ID)?(await sql('SELECT value FROM store_settings WHERE key=$1',[SNECKERS_TERMS_KEY])).rows[0]?.value||{}:{};
+  const models=products.rows.map(p=>{const vars=byProduct.get(p.id)||[];return {...p,...(p.supplier_id===SNECKERS_SUPPLIER_ID&&!summary?{acquisition_terms:acquisition[p.id]||null}:{}),...catalogPublication(p,vars),...(summary?{variant_count:vars.length,cover_url:vars.find(v=>v.primary_image_url&&v.primary_image_url!=='/product-images/sem-foto.svg')?.primary_image_url||covers.get(p.id)||vars[0]?.primary_image_url||null}:{})}});
   return ok({products:models,variants:summary?[]:variants.rows,categories:categories.rows,images:summary?[]:images.rows,suppliers:suppliers.rows})
  }
  if(resource==='coupons'){await requireRole(req,['admin','super_admin']);return ok({coupons:(await sql('SELECT c.* FROM coupons c WHERE NOT EXISTS(SELECT 1 FROM affiliate_accounts a WHERE a.coupon_id=c.id) ORDER BY c.created_at DESC')).rows})}
