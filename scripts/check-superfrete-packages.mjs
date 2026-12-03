@@ -1,0 +1,2 @@
+import {createSuperFreteClient} from '../lib/superfrete-client.mjs';import {packageForPairs,SNECKERS_ORIGIN} from '../lib/superfrete-checkout.mjs';
+try{for(const qty of [1,3,12]){const q=await createSuperFreteClient().quote({from:SNECKERS_ORIGIN,to:'20020050',services:[1,2],package:packageForPairs([{qty}])});console.log('SUPERFRETE_PACKAGE_OK',qty,JSON.stringify(q.map(({service_id,shipping_cents,delivery_days})=>({service_id,shipping_cents,delivery_days}))));}}catch(e){console.error('SUPERFRETE_PACKAGE_FAILED',e.status||'validation');process.exitCode=1;}
