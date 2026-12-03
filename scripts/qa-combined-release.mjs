@@ -53,19 +53,19 @@ try{
    await page.evaluate(c=>localStorage.setItem('goston-cart-preview',JSON.stringify(c)),cart);
    await checkGradient(page,'.site-header',null);await checkGradient(page,'.vellor-support-fab',null);
    campaign={theme:'natal',decoration:true,intensity:'discreta'};
-   await page.reload();await page.waitForFunction(()=>document.documentElement.dataset.season==='natal');await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
+   await page.reload();await page.locator('html[data-season="natal"]').waitFor({state:'attached'});await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
    assert.match(await page.locator('#detail').innerText(),/Previsão de entrega entre \d{2}\/\d{2}\/\d{4} e \d{2}\/\d{2}\/\d{4}/);
    for(const theme of Object.keys(THEMES)){await page.evaluate(t=>document.documentElement.dataset.season=t,theme);for(const selector of ['.site-header','.site-footer','.modal-actions .primary-btn','.modal-actions .buy-now','.vellor-support-fab'])await checkGradient(page,selector,theme);}
    await page.evaluate(()=>document.documentElement.dataset.season='natal');
    await page.locator('[data-vellor-action="buy"]').click();await page.waitForURL(u=>u.pathname==='/conta'&&u.searchParams.get('next')==='/finalizar?buy=1');
    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('goston-cart-preview'))),cart);
    logged=true;await page.reload();await page.waitForURL(u=>u.pathname==='/finalizar'&&u.searchParams.get('buy')==='1');await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.getByText(/Previsão de entrega: \d{2}\/\d{2}\/\d{4}/).waitFor();
-   await page.waitForFunction(()=>document.documentElement.dataset.season==='natal');await checkGradient(page,'.vll-site-header','natal');await checkGradient(page,'.vellor-support-fab','natal');
+   await page.locator('html[data-season="natal"]').waitFor({state:'attached'});await checkGradient(page,'.vll-site-header','natal');await checkGradient(page,'.vellor-support-fab','natal');
    assert.deepEqual(quotes.at(-1),[{sku:product.sku,size:'M',qty:1}]);assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('goston-cart-preview'))),cart);
    assert.equal(await page.locator('.rowitems').filter({hasText:other.name}).count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
    await page.goto(origin+'/finalizar');await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.getByText(/Previsão de entrega: \d{2}\/\d{2}\/\d{4}/).waitFor();assert.deepEqual(quotes.at(-1),cart);
-   campaign={theme:'reveillon',decoration:true,intensity:'discreta'};await page.goto(origin+'/conta');await page.waitForFunction(()=>document.documentElement.dataset.season==='reveillon');await checkGradient(page,'.vll-site-header','reveillon');await checkGradient(page,'.vellor-support-fab','reveillon');await page.getByRole('button',{name:'Meus pedidos',exact:true}).click();await page.getByRole('button',{name:'Detalhes',exact:true}).click();await page.getByText(/Franca\/SP.*Centro QA/).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+   campaign={theme:'reveillon',decoration:true,intensity:'discreta'};await page.goto(origin+'/conta');await page.locator('html[data-season="reveillon"]').waitFor({state:'attached'});await checkGradient(page,'.vll-site-header','reveillon');await checkGradient(page,'.vellor-support-fab','reveillon');await page.getByRole('button',{name:'Meus pedidos',exact:true}).click();await page.getByRole('button',{name:'Detalhes',exact:true}).click();await page.getByText(/Franca\/SP.*Centro QA/).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
    campaign=null;await page.goto(origin);await page.locator('.card-action').first().waitFor();await checkGradient(page,'.site-header',null);await checkGradient(page,'.vellor-support-fab',null);assert.equal(await page.getByText(/Quando as compras estiverem habilitadas/).count(),0);assert.equal(financialCalls,0);assert.deepEqual(errors,[]);
    console.log('COMBINED_BROWSER_PASS',width);
   }finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null;}
