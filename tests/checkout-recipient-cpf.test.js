@@ -22,8 +22,9 @@ test('all new checkouts require valid recipient CPF, including ordinary supplier
  assert.match(page,/CPF do destinatário \(obrigatório\)/);
  assert.doesNotMatch(page,/requires_recipient_cpf/);
 });
-test('customer checkout shows VellorWear delivery label without exposing supplier, preserving freight calculation',()=>{
- assert.match(page,/Prazo de entrega estipulado pela VellorWear/);
+test('customer checkout shows delivery dates without naming the store or supplier, preserving freight calculation',()=>{
+ assert.match(page,/VellorDeliveryDate\(quote\.delivery_days\)/);
+ assert.doesNotMatch(page,/Prazo de entrega estipulado pela VellorWear/);
  assert.match(page,/Frete: \{quote\?\.requires_shipping_quote\?/);
  assert.doesNotMatch(page,/YouDraw/);
  assert.doesNotMatch(commerce,/HttpError\([^)]*YouDraw/);
