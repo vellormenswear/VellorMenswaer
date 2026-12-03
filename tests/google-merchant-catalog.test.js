@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {productInput,catalogPlan,quoteMerchantShipping,listMerchantSources,readCatalog,listMerchantProducts,selectBrazilSource,reconcileMerchantCatalog} from '../lib/google-merchant-catalog.mjs';import fs from 'node:fs';
+import test from 'node:test';import assert from 'node:assert/strict';import {productInput,catalogPlan,quoteMerchantShipping,listMerchantSources,readCatalog,listMerchantProducts,selectBrazilSource,reconcileMerchantCatalog,maxModelFreight} from '../lib/google-merchant-catalog.mjs';import fs from 'node:fs';
 const p={sku:'VL-123',slug:'camiseta-teste',name:'Camiseta',description:'Descrição real',variant:'Preta',sizes:['G'],price_brl:59.90,pix_price_brl:55.90,image_url:'/produto.jpg',back_image_url:'/verso.jpg',department:'masculino',category:'Camisetas',shipping:'nacional'};
 test('exact SKU, current public price, photos and size; Pix not substituted',()=>{const x=productInput(p);assert.equal(x.offerId,p.sku);assert.equal(x.productAttributes.link,'https://www.vellorwear.com.br/?sku=VL-123');assert.deepEqual(x.productAttributes.price,{amountMicros:'59900000',currencyCode:'BRL'});assert.equal(x.productAttributes.size,'G');assert.equal(x.productAttributes.gender,'MALE');assert.equal(x.productAttributes.imageLink,'https://www.vellorwear.com.br/produto.jpg');assert.equal(x.productAttributes.brand,undefined);});
 test('missing data is reported, never invented',()=>{const r=catalogPlan([p,{...p,description:''},{...p,sizes:['P','G']},{...p,image_url:'/product-images/sem-foto.svg'}]);assert.equal(r.offers.length,1);assert.equal(Object.values(r.blocked).reduce((a,b)=>a+b,0),3);});
@@ -32,4 +32,15 @@ test('Brazil API source may omit both language and feed label as documented; mix
  for(const primaryProductDataSource of [{countries:['BR','US']},{countries:['BR'],feedLabel:'BR'},{countries:['BR'],contentLanguage:'en'},{countries:['BR'],feedLabel:'US',contentLanguage:'en'},{countries:['BR'],channel:'LOCAL_PRODUCTS'}]){
   assert.throws(()=>selectBrazilSource([{...source,primaryProductDataSource}],'5923888310'),/SOURCE_UNVERIFIED/);
  }
+});
+
+test('freight maximum is selected independently per CEP and quantity and never adds markup',async()=>{
+ const calls=[];const client={shippingQuote:async(cep,items)=>{const {sku,quantity}=items[0];calls.push({cep,sku,quantity});const value=(cep==='01001000'?(sku==='a'?1000:1200):(sku==='a'?2500:1800))+quantity*100;return {data:{currency:'BRL',amount_cents:value,delivery_days:sku==='a'?8:10,destination:{postal_code:cep}}};}};
+ const rows=await maxModelFreight({client,postalCodes:['01001000','69005010'],modelSkus:['a','b']});
+ assert.equal(calls.length,12);assert.equal(rows.length,6);assert.equal(rows[0].price.amountMicros,'13000000');assert.equal(rows[2].price.amountMicros,'15000000');assert.equal(rows[3].price.amountMicros,'26000000');assert.equal(rows[5].price.amountMicros,'28000000');assert.equal(rows[0].maxDeliveryDays,10);assert.equal(rows[0].modelsChecked,2);
+});
+test('freight maximum refuses incomplete quotes or duplicate model references',async()=>{
+ const client={shippingQuote:async()=>({data:{}})};
+ await assert.rejects(maxModelFreight({client,postalCodes:['01001000'],modelSkus:['a','b']}),/invalid_shipping_quote/);
+ await assert.rejects(maxModelFreight({client,postalCodes:['01001000'],modelSkus:['a','a']}),/MODEL_SCOPE_INVALID/);
 });
