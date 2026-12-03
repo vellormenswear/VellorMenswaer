@@ -34,3 +34,15 @@ test('accepted registration with propagation pending is not claimed verified',as
 
 test('lowercase error reasons are normalized and safe diagnostics identify operation',async()=>{const events=[];const fetchImpl=async url=>url.endsWith('/token')?Response.json({access_token:'fake'}):Response.json({error:{details:[{'@type':'type.googleapis.com/google.rpc.ErrorInfo',reason:'permission_denied_admin'}]}},{status:403});const client=await createMerchantClient({raw,fetchImpl});await assert.rejects(ensureRegistration(client,{report:(...a)=>events.push(a)}),/403_PERMISSION_DENIED_ADMIN/);assert.deepEqual(events,[['REGISTRATION_LOOKUP',403,'PERMISSION_DENIED_ADMIN']]);});
 test('registration response must name the exact approved project',async()=>{await assert.rejects(ensureRegistration({registrationAccount:async()=>({ok:false,status:401,reason:'UNAUTHENTICATED'}),register:async()=>({ok:true,data:{name:'accounts/5923888310/developerRegistration',gcpIds:['999999999999']}})}),/RESPONSE_UNVERIFIED/);});
+
+test('product transport uses exact account, source, language and label; no wrong-source writes',async()=>{
+ const calls=[];const fetchImpl=async(url,init)=>{calls.push([url,init]);return Response.json(url.endsWith('/token')?{access_token:'fake'}:{});};
+ const client=await createMerchantClient({raw,fetchImpl});
+ await client.products('next page');
+ const read=new URL(calls[1][0]);assert.equal(read.pathname,'/products/v1/accounts/5923888310/products');assert.equal(read.searchParams.get('pageToken'),'next page');assert.equal(calls[1][1].method,'GET');
+ const input={offerId:'VL-123',contentLanguage:'pt',feedLabel:'BR',productAttributes:{title:'Fixture'}};
+ assert.throws(()=>client.insertProduct('accounts/999/dataSources/123',input),/SOURCE_IDENTITY/);
+ assert.throws(()=>client.insertProduct('accounts/5923888310/dataSources/123',{...input,feedLabel:'US'}),/PRODUCT_IDENTITY/);assert.equal(calls.length,2);
+ await client.insertProduct('accounts/5923888310/dataSources/123',input);
+ const write=new URL(calls[2][0]);assert.equal(write.pathname,'/products/v1/accounts/5923888310/productInputs:insert');assert.equal(write.searchParams.get('dataSource'),'accounts/5923888310/dataSources/123');assert.equal(calls[2][1].method,'POST');assert.deepEqual(JSON.parse(calls[2][1].body),input);
+});
