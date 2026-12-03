@@ -37,21 +37,51 @@ async function probeLiveFreight(rows){
  const provider=createYouDrawClient();
  const account=await provider.account();
  if(account?.data?.environment!=='live'||account.data.livemode!==true)throw Error('MERCHANT_YOUDRAW_LIVE_UNVERIFIED');
- let checked=0,matches=0,failed=0;
- for(const [region,cep,base] of sampleRegions){
-  for(const qty of [1,2,3,4]){
+ // Inspect only field names in the documented catalog response; never log product or account identifiers.
+ function freightKeys(value,path='',depth=0,out=new Set()){
+  if(depth>7||value==null||typeof value!=='object')return out;
+  if(Array.isArray(value)){if(value.length)freightKeys(value[0],path+'[]',depth+1,out);return out;}
+  for(const [key,child] of Object.entries(value)){
+   if(!/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(key))continue;
+   const next=path?path+'.'+key:key;
+   if(/shipping|freight|frete|tariff|postal|delivery/i.test(key))out.add(next);
+   freightKeys(child,next,depth+1,out);
+  }
+  return out;
+ }
+ try{
+  const catalog=await provider.products(1);
+  const first=catalog?.data?.[0];
+  const detail=first?.id!=null?await provider.product(String(first.id)):null;
+  console.log('[merchant] YOUDRAW_CATALOG_FREIGHT_FIELDS '+JSON.stringify({list:[...freightKeys(catalog)],detail:[...freightKeys(detail)]}));
+ }catch(e){console.log('[merchant] YOUDRAW_CATALOG_FREIGHT_FIELDS_UNVERIFIED '+(Number.isInteger(e?.status)?e.status:'UNAVAILABLE'));}
+ // Additional geographic samples are evidence for individual CEPs only; they do not authorize range pricing.
+ const additional=[
+ ['SP','13010000'],['SP','14015000'],['RJ','24020000'],['RJ','25620000'],
+ ['DF','72010010'],['GO','74003010'],['PR','86010000'],['RS','90010000'],
+ ['AM','69100000'],['PA','66010000'],['PE','55002000'],['BA','40020000']
+ ];
+ const destinations=[...sampleRegions.map(([region,cep])=>[region,cep]),...additional];
+ let checked=0,failed=0,rateLimited=false;
+ for(const [region,cep] of destinations){
+  for(const qty of [1,2,3]){
    const lines=qty===1?[{source_sku:a,qty:1}]:[{source_sku:a,qty:qty-1},{source_sku:b,qty:1}];
    try{
-    const q=await quoteMerchantShipping(provider,cep,lines);
-    const supplierExpected=String(BigInt(base+(qty-1)*475)*10000n);
-    const customerExpected=qty===4?'0':supplierExpected;
-    const match=q.supplierPrice.amountMicros===supplierExpected&&q.price.amountMicros===customerExpected;
-    checked++;if(match)matches++;
-    console.log('[merchant] FREIGHT_SAMPLE '+JSON.stringify({region,quantity:qty,supplierMicros:q.supplierPrice.amountMicros,customerMicros:q.price.amountMicros,deliveryDays:q.deliveryDays,referenceMatch:match}));
-   }catch(e){failed++;console.log('[merchant] FREIGHT_SAMPLE_UNVERIFIED '+JSON.stringify({region,quantity:qty,status:Number.isInteger(e?.status)?e.status:'INVALID_QUOTE'}))}
+    const q=await quoteMerchantShipping(provider,cep,lines);checked++;
+    console.log('[merchant] EXPANDED_FREIGHT_SAMPLE '+JSON.stringify({region,cep,quantity:qty,customerMicros:q.price.amountMicros,deliveryDays:q.deliveryDays}));
+   }catch(e){failed++;console.log('[merchant] EXPANDED_FREIGHT_UNVERIFIED '+JSON.stringify({region,cep,quantity:qty,status:Number.isInteger(e?.status)?e.status:'INVALID_QUOTE'}));if(e?.status===429){rateLimited=true;break;}}
+   await new Promise(resolve=>setTimeout(resolve,750));
+  }
+  if(rateLimited)break;
+ }
+ if(!rateLimited){
+  for(const [label,lines] of [['same_a_2',[{source_sku:a,qty:2}]],['same_b_1',[{source_sku:b,qty:1}]],['same_b_2',[{source_sku:b,qty:2}]]]){
+   try{const q=await quoteMerchantShipping(provider,'01001000',lines);console.log('[merchant] FREIGHT_SKU_CONTROL '+JSON.stringify({label,customerMicros:q.price.amountMicros,deliveryDays:q.deliveryDays}));}
+   catch(e){console.log('[merchant] FREIGHT_SKU_CONTROL_UNVERIFIED '+(Number.isInteger(e?.status)?e.status:'INVALID_QUOTE'));if(e?.status===429)break;}
+   await new Promise(resolve=>setTimeout(resolve,750));
   }
  }
- console.log('[merchant] FREIGHT_SAMPLE_SUMMARY '+JSON.stringify({checked,matches,failed,fullCoverageVerified:false}));
+ console.log('[merchant] EXPANDED_FREIGHT_SUMMARY '+JSON.stringify({checked,failed,rateLimited,fullCoverageVerified:false}));
 }
 
 if(['preview','production'].includes(process.env.VERCEL_ENV)&&process.env.VERCEL_GIT_COMMIT_REF==='vellor-merchant-registration-20261203'){
