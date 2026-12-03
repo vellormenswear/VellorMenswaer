@@ -1,6 +1,6 @@
 // Explicit one-time preview gate; never runs on production or other branches.
-import {readCatalog,catalogPlan,listMerchantSources} from '../lib/google-merchant-catalog.mjs';
-import {createMerchantClient,ensureRegistration} from '../lib/google-merchant.mjs';
+import {readCatalog,catalogPlan,listMerchantSources,listMerchantProducts,selectBrazilSource,reconcileMerchantCatalog} from '../lib/google-merchant-catalog.mjs';
+import {createMerchantClient,ensureRegistration,merchantAccount} from '../lib/google-merchant.mjs';
 import pg from 'pg';
 import {normalizePgConnectionString} from '../lib/postgres-ssl.mjs';
 import {createYouDrawClient} from '../lib/youdraw-client.mjs';
@@ -64,6 +64,12 @@ if(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='vell
   const rows=await readCatalog();
   const plan=catalogPlan(rows);
   console.log('[merchant] CATALOG_PLAN '+JSON.stringify({offers:plan.offers.length,blocked:plan.blocked}));
+  try{
+   const source=selectBrazilSource(sources,merchantAccount);
+   const products=await listMerchantProducts(client);
+   const diff=reconcileMerchantCatalog(plan,products,source);
+   console.log('[merchant] CATALOG_RECONCILIATION '+JSON.stringify({remote:products.length,insert:diff.insert.length,refresh:diff.refresh.length,staleCandidates:diff.stale.length,writes:0}));
+  }catch(e){console.log('[merchant] CATALOG_RECONCILIATION_UNVERIFIED '+(/^MERCHANT_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNAVAILABLE'));}
   const settings=await client.shippingSettings();
   if(settings.ok)console.log('[merchant] SHIPPING_READ_OK '+JSON.stringify({serviceCount:Array.isArray(settings.data.services)?settings.data.services.length:0,hasEtag:typeof settings.data.etag==='string'}));
   else {console.log('[merchant] SHIPPING_READ_'+settings.status+'_'+settings.reason);process.exitCode=1;}
