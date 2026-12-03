@@ -28,17 +28,20 @@ try{
  for(const width of [390,1440]){
   browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
-  let logged=false,quotes=[],errors=[],financialCalls=0,campaign=null,shoeMode=false;
+  let logged=false,quotes=[],errors=[],financialCalls=0,campaign=null,shoeMode=false,adminMode=false;
   await ctx.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());if(url.origin!==origin)return route.abort();
    if(!url.pathname.startsWith('/api/'))return route.continue();
    const path=url.pathname.slice(5);let data={};
    if(/infinitepay|payout|refund|cancel-order|payment-confirm/.test(path)){financialCalls++;return route.abort();}
-   if(path==='auth/me')data={user:logged?user:null};
+   if(path==='auth/me')data={user:logged?(adminMode?{...user,role:'admin'}:user):null};
    else if(path==='catalog')data=url.searchParams.get('format')==='compact'?packCatalog([product,other],null):{products:[product,other],next_cursor:null};
    else if(path==='catalog/categories')data={hierarchy_ready:true,categories:cats};
    else if(path==='store/status')data={orders_open:true};
    else if(path==='store/campaign')data={campaign,revision:campaign?.theme||'default'};
+   else if(path==='admin/dashboard')data={totals:{},status:[],recent:[],requests:[]};
+   else if(path==='admin/shipping-deadlines')data={orders:[],totals:{all:0,late:0,urgent:0,on_track:0}};
+   else if(path==='admin/products')data={products:[],variants:[],images:[],categories:cats,suppliers:[{id:'032f0d63-b791-40c4-a004-4da59aca10b0',business_name:'Vellorsnekers',status:'active',integration_provider:null},{id:'22222222-2222-4222-8222-222222222222',business_name:'Fornecedor QA',status:'active',integration_provider:null}]};
    else if(path==='account/addresses')data={addresses:[address]};
    else if(path==='checkout/quote'){const body=request.postDataJSON();quotes.push(body.items);if(shoeMode){const options=[{service_id:1,service_name:'PAC',shipping_cents:2500,delivery_days_min:10,delivery_days_max:12},{service_id:2,service_name:'SEDEX',shipping_cents:3500,delivery_days_min:6,delivery_days_max:8}];const selected=options.find(o=>o.service_id===body.shipping_service);data={quote:{items:body.items.map(i=>({...i,name:'Tênis QA',variant:'Preto',unit_cents:10000,line_cents:10000*i.qty})),subtotal_cents:50000,discount_cents:0,total_cents:selected?50000+selected.shipping_cents:null,pix_total_cents:selected?50000+selected.shipping_cents:null,shipping_cents:selected?selected.shipping_cents:null,recipient_cpf_saved:true,requires_shipping_quote:true,shipping_options:{options,selected:selected?.service_id||null},...(selected?{delivery_days_min:selected.delivery_days_min,delivery_days_max:selected.delivery_days_max}:{})}};}else data={quote:{items:body.items.map(i=>({...i,name:i.sku===product.sku?product.name:other.name,variant:'Preto',unit_cents:5990,line_cents:5990*i.qty})),subtotal_cents:5990,total_cents:5990,pix_total_cents:5990,discount_cents:0,shipping_cents:0,recipient_cpf_saved:true,delivery_days:8,requires_shipping_quote:false}}}
    else if(path==='account/orders')data={orders:[order],notifications:[]};
@@ -69,6 +72,7 @@ try{
    campaign={theme:'reveillon',decoration:true,intensity:'discreta'};await page.goto(origin+'/conta');await page.locator('html[data-season="reveillon"]').waitFor({state:'attached'});await checkGradient(page,'.vll-site-header','reveillon');await checkGradient(page,'.vellor-support-fab','reveillon');await page.getByRole('button',{name:'Meus pedidos',exact:true}).click();await page.getByRole('button',{name:'Detalhes',exact:true}).click();await page.getByText(/Franca\/SP.*Centro QA/).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
    campaign=null;await page.goto(origin);await page.locator('.card-action').first().waitFor();await checkGradient(page,'.site-header',null);await checkGradient(page,'.vellor-support-fab',null);assert.equal(await page.getByText(/Quando as compras estiverem habilitadas/).count(),0);assert.equal(financialCalls,0);assert.deepEqual(errors,[]);
    console.log('COMBINED_BROWSER_PASS',width);
+   adminMode=true;await page.goto(origin+'/admin');await page.getByRole('button',{name:'Produtos',exact:true}).click();await page.getByRole('button',{name:'Novo produto',exact:true}).click();await page.getByRole('combobox',{name:'Fornecedor'}).click();await page.getByRole('option',{name:'Vellorsnekers',exact:true}).click();await page.getByLabel('Aquisição mínima',{exact:true}).fill('3');await page.getByLabel('Aquisição máxima',{exact:true}).fill('5');await page.getByLabel('Conferência, embalagem e postagem',{exact:true}).fill('1');assert.equal(await page.getByLabel('Aquisição máxima',{exact:true}).inputValue(),'5');await page.getByRole('combobox',{name:'Fornecedor'}).click();await page.getByRole('option',{name:'Fornecedor QA',exact:true}).click();assert.equal(await page.getByLabel('Aquisição mínima',{exact:true}).count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(financialCalls,0);assert.deepEqual(errors,[]);console.log('SUPERFRETE_ADMIN_EDITOR_PASS',width);
   }finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null;}
  }
 }finally{await browser?.close().catch(()=>{});server?.kill('SIGTERM');rmSync(dir,{recursive:true,force:true});}
