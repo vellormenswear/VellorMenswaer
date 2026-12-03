@@ -24,7 +24,7 @@ test('validação binária compartilhada preserva formatos aceitos',()=>{
  for(const p of ['app/api/admin/upload/route.js','app/api/suppliers/upload/route.js'])assert.match(read(p),/await validateImage\(/);
 });
 test('telemetria não bloqueia cotação e descrição é escapada',()=>{
- const s=read('app/api/checkout/[action]/route.js');assert.match(s,/after\(async/);assert.match(s,/const quoted=await quoteCart\(x.items,x.coupon,\{address,userId\}\)/);assert.match(s,/userId=u\.id/);assert.match(s,/userId=\(await getUser\(req\)\)\?\.id\|\|null/);assert.doesNotMatch(s,/userId\s*=\s*x\./);
+ const s=read('app/api/checkout/[action]/route.js');assert.match(s,/after\(async/);assert.match(s,/const quoted=await quoteCart\(x.items,x.coupon,\{address,userId,shippingService:x.shipping_service\}\)/);assert.match(s,/userId=u\.id/);assert.match(s,/userId=\(await getUser\(req\)\)\?\.id\|\|null/);assert.doesNotMatch(s,/userId\s*=\s*x\./);
  assert.match(read('app/api/catalog/route.js'),/p\.description/);assert.match(read('public/vellor-approved.js'),/htmlEsc\(p.description\)/);
 });
 
