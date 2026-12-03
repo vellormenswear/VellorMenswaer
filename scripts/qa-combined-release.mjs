@@ -5,6 +5,11 @@ import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {packCatalog} from '../lib/catalog-wire.mjs';
+import {THEMES} from '../lib/campaigns.mjs';
+const defaultColors=['#10362c','#242326','#401328'];
+const themeColors=theme=>theme?[THEMES[theme].left,THEMES[theme].middle,THEMES[theme].right]:defaultColors;
+async function checkGradient(page,selector,theme){const bg=await page.locator(selector).first().evaluate(el=>getComputedStyle(el).backgroundImage);assert.match(bg,/linear-gradient/);for(const hex of themeColors(theme)){const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ');assert.ok(bg.includes('rgb('+rgb+')'),selector+' '+theme+' '+bg+' lacks '+rgb);}}
+
 const dir=mkdtempSync(join(tmpdir(),'vellor-combined-'));
 let server,browser;
 try{
@@ -23,7 +28,7 @@ try{
  for(const width of [390,1440]){
   browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args,headless:true});
   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
-  let logged=false,quotes=[],errors=[],financialCalls=0;
+  let logged=false,quotes=[],errors=[],financialCalls=0,campaign=null;
   await ctx.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());if(url.origin!==origin)return route.abort();
    if(!url.pathname.startsWith('/api/'))return route.continue();
@@ -33,7 +38,7 @@ try{
    else if(path==='catalog')data=url.searchParams.get('format')==='compact'?packCatalog([product,other],null):{products:[product,other],next_cursor:null};
    else if(path==='catalog/categories')data={hierarchy_ready:true,categories:cats};
    else if(path==='store/status')data={orders_open:true};
-   else if(path==='store/campaign')data={campaign:null};
+   else if(path==='store/campaign')data={campaign,revision:campaign?.theme||'default'};
    else if(path==='account/addresses')data={addresses:[address]};
    else if(path==='checkout/quote'){const body=request.postDataJSON();quotes.push(body.items);data={quote:{items:body.items.map(i=>({...i,name:i.sku===product.sku?product.name:other.name,variant:'Preto',unit_cents:5990,line_cents:5990*i.qty})),subtotal_cents:5990,total_cents:5990,pix_total_cents:5990,discount_cents:0,shipping_cents:0,recipient_cpf_saved:true,delivery_days:8,requires_shipping_quote:false}}}
    else if(path==='account/orders')data={orders:[order],notifications:[]};
@@ -46,17 +51,22 @@ try{
   try{
    await page.goto(origin);await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().waitFor({timeout:20000});
    await page.evaluate(c=>localStorage.setItem('goston-cart-preview',JSON.stringify(c)),cart);
-   await page.reload();await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
+   await checkGradient(page,'.site-header',null);await checkGradient(page,'.vellor-support-fab',null);
+   campaign={theme:'natal',decoration:true,intensity:'discreta'};
+   await page.reload();await page.waitForFunction(()=>document.documentElement.dataset.season==='natal');await page.locator('.card-action[data-product-sku="QA-SELECTED"]').first().click();await page.locator('#modal-size').selectOption('M');
    assert.match(await page.locator('#detail').innerText(),/Previsão de entrega entre \d{2}\/\d{2}\/\d{4} e \d{2}\/\d{2}\/\d{4}/);
+   for(const theme of Object.keys(THEMES)){await page.evaluate(t=>document.documentElement.dataset.season=t,theme);for(const selector of ['.site-header','.site-footer','.modal-actions .primary-btn','.modal-actions .buy-now','.vellor-support-fab'])await checkGradient(page,selector,theme);}
+   await page.evaluate(()=>document.documentElement.dataset.season='natal');
    await page.locator('[data-vellor-action="buy"]').click();await page.waitForURL(u=>u.pathname==='/conta'&&u.searchParams.get('next')==='/finalizar?buy=1');
    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('goston-cart-preview'))),cart);
    logged=true;await page.reload();await page.waitForURL(u=>u.pathname==='/finalizar'&&u.searchParams.get('buy')==='1');await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.getByText(/Previsão de entrega: \d{2}\/\d{2}\/\d{4}/).waitFor();
+   await page.waitForFunction(()=>document.documentElement.dataset.season==='natal');await checkGradient(page,'.vll-site-header','natal');await checkGradient(page,'.vellor-support-fab','natal');
    assert.deepEqual(quotes.at(-1),[{sku:product.sku,size:'M',qty:1}]);assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('goston-cart-preview'))),cart);
    assert.equal(await page.locator('.rowitems').filter({hasText:other.name}).count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
    await page.goto(origin+'/finalizar');await page.getByText('Resumo dos itens',{exact:true}).waitFor();await page.getByText(/Previsão de entrega: \d{2}\/\d{2}\/\d{4}/).waitFor();assert.deepEqual(quotes.at(-1),cart);
-   await page.goto(origin+'/conta');await page.getByRole('button',{name:'Meus pedidos',exact:true}).click();await page.getByRole('button',{name:'Detalhes',exact:true}).click();await page.getByText(/Franca\/SP.*Centro QA/).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
-   await page.goto(origin);assert.equal(await page.getByText(/Quando as compras estiverem habilitadas/).count(),0);assert.equal(financialCalls,0);assert.deepEqual(errors,[]);
+   campaign={theme:'reveillon',decoration:true,intensity:'discreta'};await page.goto(origin+'/conta');await page.waitForFunction(()=>document.documentElement.dataset.season==='reveillon');await checkGradient(page,'.vll-site-header','reveillon');await checkGradient(page,'.vellor-support-fab','reveillon');await page.getByRole('button',{name:'Meus pedidos',exact:true}).click();await page.getByRole('button',{name:'Detalhes',exact:true}).click();await page.getByText(/Franca\/SP.*Centro QA/).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
+   campaign=null;await page.goto(origin);await page.locator('.card-action').first().waitFor();await checkGradient(page,'.site-header',null);await checkGradient(page,'.vellor-support-fab',null);assert.equal(await page.getByText(/Quando as compras estiverem habilitadas/).count(),0);assert.equal(financialCalls,0);assert.deepEqual(errors,[]);
    console.log('COMBINED_BROWSER_PASS',width);
   }finally{await ctx.close().catch(()=>{});await browser.close().catch(()=>{});browser=null;}
  }
