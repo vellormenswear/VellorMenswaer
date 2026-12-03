@@ -65,15 +65,10 @@ async function main(){
  if(!linked.ok||linked.data?.name!=='accounts/'+merchantAccount)throw Error('MERCHANT_REGISTRATION_NOT_VERIFIED');
  const before=await client.shippingSettings();
  if(!before.ok)throw Error('MERCHANT_SHIPPING_READ_'+before.status+'_'+before.reason);
- const expected=corrected(before.data);verify(expected);
- log('SHIPPING_CORRECTION_PRECHECK_OK',{regions:6,columns,timezone:'America/Sao_Paulo',etagPresent:true});
- const result=await client.updateShippingSettings(expected);
- if(!result.ok){log('SHIPPING_WRITE_REJECTED',{status:result.status,reason:result.reason,message:typeof result.data?.error?.message==='string'?result.data.error.message.slice(0,500):undefined});throw Error('MERCHANT_SHIPPING_WRITE_FAILED');}
- log('SHIPPING_WRITE_ACCEPTED');
- const after=await client.shippingSettings();
- if(!after.ok)throw Error('MERCHANT_SHIPPING_REREAD_FAILED');
- const rates=verify(after.data);
- log('SHIPPING_CORRECTION_VERIFIED',{rates,columns,timezone:target(after.data).service.deliveryTime.cutoffTime.timeZone});
+ const {service,t,matching}=target(before.data);
+ log('SHIPPING_READBACK_ACTUAL',{columns:t.columnHeaders,rows:t.rows,regions:matching.map(r=>r[0]),timezone:service.deliveryTime.cutoffTime.timeZone,handling:service.deliveryTime.minHandlingDays,maxHandling:service.deliveryTime.maxHandlingDays,transit:service.deliveryTime.minTransitDays,maxTransit:service.deliveryTime.maxTransitDays});
+ const rates=verify(before.data);
+ log('SHIPPING_CORRECTION_VERIFIED',{rates,columns,timezone:service.deliveryTime.cutoffTime.timeZone});
 }
 try{await main()}catch(e){console.error('[merchant] '+safe(e));}
 log('SHIPPING_CORRECTION_GATE_RELEASE_NOT_AUTHORIZED');
