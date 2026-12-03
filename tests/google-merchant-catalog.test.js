@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {productInput,catalogPlan,quoteMerchantShipping,listMerchantSources,readCatalog} from '../lib/google-merchant-catalog.mjs';import fs from 'node:fs';
+import test from 'node:test';import assert from 'node:assert/strict';import {productInput,catalogPlan,quoteMerchantShipping,listMerchantSources,readCatalog,listMerchantProducts,selectBrazilSource,reconcileMerchantCatalog} from '../lib/google-merchant-catalog.mjs';import fs from 'node:fs';
 const p={sku:'VL-123',slug:'camiseta-teste',name:'Camiseta',description:'Descrição real',variant:'Preta',sizes:['G'],price_brl:59.90,pix_price_brl:55.90,image_url:'/produto.jpg',back_image_url:'/verso.jpg',department:'masculino',category:'Camisetas',shipping:'nacional'};
 test('exact SKU, current public price, photos and size; Pix not substituted',()=>{const x=productInput(p);assert.equal(x.offerId,p.sku);assert.equal(x.productAttributes.link,'https://www.vellorwear.com.br/?sku=VL-123');assert.deepEqual(x.productAttributes.price,{amountMicros:'59900000',currencyCode:'BRL'});assert.equal(x.productAttributes.size,'G');assert.equal(x.productAttributes.gender,'MALE');assert.equal(x.productAttributes.imageLink,'https://www.vellorwear.com.br/produto.jpg');assert.equal(x.productAttributes.brand,undefined);});
 test('missing data is reported, never invented',()=>{const r=catalogPlan([p,{...p,description:''},{...p,sizes:['P','G']},{...p,image_url:'/product-images/sem-foto.svg'}]);assert.equal(r.offers.length,1);assert.equal(Object.values(r.blocked).reduce((a,b)=>a+b,0),3);});
@@ -7,3 +7,20 @@ test('invalid freight never becomes a fabricated tariff',async()=>{await assert.
 test('source list pagination and no write',async()=>{const calls=[];const sources=await listMerchantSources({dataSources:async token=>{calls.push(token);return {ok:true,data:token?{dataSources:[{name:'b'}]}:{dataSources:[{name:'a'}],nextPageToken:'next'}}}});assert.equal(sources.length,2);assert.deepEqual(calls,['','next']);});
 test('catalog pagination cannot silently repeat a SKU',async()=>{await assert.rejects(readCatalog({fetchImpl:async()=>Response.json({products:[p],next_cursor:'next'})}),/MERCHANT_DUPLICATE_SKU/);});
 test('SKU landing opens only matching product on home and preserves existing checkout',()=>{const js=fs.readFileSync('public/vellor-approved.js','utf8');assert.doesNotThrow(()=>new Function(js));assert.match(js,/const requestedSku=new URLSearchParams\(location.search\).get\('sku'\)/);assert.match(js,/showProduct\(product.slug,product.sku\)/);assert.match(js,/function goCheckout\(/);});
+
+test('reconciliation never mutates another source and refuses incomplete snapshots',()=>{
+ const source='accounts/5923888310/dataSources/123';
+ const s={name:source,input:'API',primaryProductDataSource:{channel:'ONLINE_PRODUCTS',feedLabel:'BR',contentLanguage:'pt',countries:['BR']}};
+ assert.equal(selectBrazilSource([s],'5923888310'),source);assert.throws(()=>selectBrazilSource([s,s],'5923888310'),/SOURCE_UNVERIFIED/);
+ const plan=catalogPlan([p]);const remote={name:'accounts/5923888310/products/pt~BR~VL-123',offerId:p.sku,dataSource:source,contentLanguage:'pt',feedLabel:'BR'};
+ assert.equal(reconcileMerchantCatalog(plan,[],source).insert.length,1);
+ assert.equal(reconcileMerchantCatalog(plan,[remote],source).refresh.length,1);
+ assert.throws(()=>reconcileMerchantCatalog(plan,[{...remote,dataSource:'other'}],source),/COLLISION/);
+ assert.throws(()=>reconcileMerchantCatalog({offers:plan.offers,blocked:{invalid:1}},[],source),/INCOMPLETE/);
+ const stale={...remote,name:'accounts/5923888310/products/pt~BR~old',offerId:'old'};
+ assert.deepEqual(reconcileMerchantCatalog(plan,[stale,{...stale,name:'other',dataSource:'other'}],source).stale,[stale.name]);
+});
+test('processed product pagination rejects repeated records',async()=>{
+ const client={products:async()=>({ok:true,data:{products:[{name:'same'}],nextPageToken:'next'}})};
+ await assert.rejects(listMerchantProducts(client),/PRODUCTS_IDENTITY/);
+});
