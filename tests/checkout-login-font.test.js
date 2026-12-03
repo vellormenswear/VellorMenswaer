@@ -29,16 +29,19 @@ test('checkout envia cliente já autenticado diretamente para finalizar',async()
 });
 test('falha na verificação envia primeiro ao login, nunca ao checkout',async()=>{
  assert.equal((await attempt(null,false)).destination,'/conta?next=%2Ffinalizar');
- assert.ok(read('app/finalizar/page.jsx').includes("window.location.replace('/conta?next=%2Ffinalizar')"));
+ assert.ok(read('app/finalizar/page.jsx').includes("window.location.replace('/conta?next='+encodeURIComponent(destination))"));
  assert.ok(read('app/api/infinitepay/[action]/route.js').includes('await requireUser(req)'));
 });
-test('comprar agora verifica sessão; adicionar ao carrinho não exige login',()=>{
- assert.match(storefront,/openCart\(\);if\(buy\)goCheckout\(\)/);
+test('comprar agora usa checkout isolado que verifica sessão; adicionar ao carrinho não exige login',()=>{
+ let destination='';const context={tr(){},window:{location:{assign(v){destination=v}}}};vm.runInNewContext(source+';goDirectCheckout()',context);assert.equal(destination,'/finalizar?buy=1');
+ assert.match(storefront,/closeProduct\(\);goDirectCheckout\(\);return/);assert.match(storefront,/closeProduct\(\);openCart\(\)/);
+ assert.match(read('app/finalizar/page.jsx'),/fetch\('\/api\/auth\/me'/);
 });
 test('login e registro retomam checkout após sessão criada, com destino fixo interno',()=>{
  const account=read('app/conta/page.jsx');
- assert.ok(account.includes("get('next')==='/finalizar'"));
- assert.ok(account.includes("window.location.replace('/finalizar')"));
+ const start=account.indexOf('const checkoutDestination='),end=account.indexOf('const returnToCheckout=',start);assert.ok(start>=0&&end>start);
+ for(const [next,expected] of [['/finalizar','/finalizar'],['/finalizar?buy=1','/finalizar?buy=1'],['https://example.invalid',null],['//example.invalid',null]]){const context={URLSearchParams,window:{location:{search:'?next='+encodeURIComponent(next)}}};assert.equal(vm.runInNewContext(account.slice(start,end)+';checkoutDestination()',context),expected);}
+ assert.ok(account.includes("window.location.replace(checkoutDestination())"));
  assert.ok(account.includes("if(['register','login'].includes(a))"));
 });
 test('Inter carrega com fonte variável sem alterar tamanhos CSS da última versão',()=>{
