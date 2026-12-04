@@ -52,8 +52,9 @@ test('os clientes não veem códigos internos de pedidos',()=>{
  assert.equal(customerPaymentLabel('approved'),'Pagamento confirmado');
  assert.equal(customerRequestLabel('under_review'),'Em análise');
  assert.equal(customerOrderLabel('internal_unmapped'),'Em acompanhamento');
+ assert.equal(customerOrderLabel('packing',true),'Em separação');assert.equal(customerOrderLabel('packing',false),'Preparando o envio');
  const ui=read('app/conta/page.jsx');
- for(const snippet of ['customerOrderLabel(o.status)','customerPaymentLabel(o.financial_state||o.payment_status)','customerOrderLabel(h.to_status)'])assert.ok(ui.includes(snippet));
+ for(const snippet of ['customerOrderLabel(o.status,o.internal_acquisition)','customerPaymentLabel(o.financial_state||o.payment_status)','customerOrderLabel(h.to_status,selected.order.internal_acquisition)'])assert.ok(ui.includes(snippet));
  assert.ok(!ui.includes('{h.note}'));
 });
 test('prazo de envio começa em paid_at e termina 72h depois',()=>{
