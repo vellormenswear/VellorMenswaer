@@ -1,0 +1,9 @@
+'use client';
+import {useState,useRef} from 'react';
+const status={pending:'Aguardando pagamento da etiqueta',released:'Aguardando postagem',posted:'Postado',delivered:'Entregue',canceled:'Etiqueta cancelada'};
+export default function SuperFreteLabels({group,onSaved}){
+ const labels=group.superfrete_labels||[];
+ const [value,setValue]=useState(()=>labels.map(l=>l.id).join(', ')),[busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
+ async function run(action){if(lock.current)return;lock.current=true;setBusy(true);setError('');try{const response=await fetch('/api/admin/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({group_id:group.id,...(action==='superfrete-link'?{ids:value.split(/[\s,;]+/).filter(Boolean)}:{})})});const data=await response.json();if(!response.ok)throw Error(data.error||'Não foi possível consultar as etiquetas.');await onSaved?.();}catch(e){setError(e.message)}finally{lock.current=false;setBusy(false)}}
+ return <div>{labels.map(l=><p className="small" key={l.id}>{l.carrier==='jadlog'?'Jadlog':'Loggi'} · {status[l.status]||'Em acompanhamento'}{l.tracking_code&&<> · <a href={'https://rastreio.superfrete.com/#/tracking/'+encodeURIComponent(l.tracking_code)} target="_blank" rel="noopener noreferrer">{l.tracking_code}</a></>}</p>)}{group.fulfillment_status==='preparing'&&group.payment_status==='approved'&&<form className="flexrow" onSubmit={e=>{e.preventDefault();run('superfrete-link')}}><label>IDs das etiquetas SuperFrete<input className="form" required value={value} onChange={e=>setValue(e.target.value)}/></label><button className="tiny" disabled={busy}>Vincular etiquetas</button></form>}{labels.length>0&&group.payment_status==='approved'&&<button type="button" className="tiny" disabled={busy} onClick={()=>run('superfrete-refresh')}>Atualizar rastreamento</button>}{error&&<p className="small" role="alert">{error}</p>}</div>;
+}
