@@ -222,7 +222,7 @@ function productDisclaimer(p){
  return notes.map(x=>`<p class="minor-note">${htmlEsc(x)}</p>`).join('');
 }
 function productGallery(p){
-  const variants=p.back_image_url&&p.back_image_url!==p.image_url?[{url:p.image_url,label:'Frente'},{url:p.back_image_url,label:'Verso'}]:Array.isArray(galleryMap[p.slug])?galleryMap[p.slug]:[];
+  const variants=p.shipping_at_checkout&&Array.isArray(p.original_gallery)&&p.original_gallery.length?[...new Set([p.image_url,p.back_image_url,...p.original_gallery].filter(Boolean))].map((url,i)=>({url,label:'Foto '+(i+1)})):p.back_image_url&&p.back_image_url!==p.image_url?[{url:p.image_url,label:'Frente'},{url:p.back_image_url,label:'Verso'}]:Array.isArray(galleryMap[p.slug])?galleryMap[p.slug]:[];
   if(!variants.length)return '';
   return `<div class="detail-gallery" aria-label="Fotos adicionais do produto">${variants.map(x=>`<button type="button" title="${htmlEsc(x.label)}" data-gallery-url="${htmlEsc(x.url)}"><img loading="lazy" ${clothingPhotoAttrs(p,x.url,800)} alt="${htmlEsc(x.label)}"></button>`).join('')}</div>`;
 }

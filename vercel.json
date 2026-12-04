@@ -20,5 +20,6 @@
       "path": "/api/cron/supplier-api-catalog",
       "schedule": "20 6 * * *"
     }
-  ]
+  ],
+  "buildCommand": "node --test --test-reporter=./scripts/qa-test-reporter.mjs tests/*.test.js && next build && node scripts/qa-combined-release.mjs"
 }
