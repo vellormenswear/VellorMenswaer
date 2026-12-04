@@ -11,7 +11,7 @@ import {isBrazilianDocument} from '@/lib/store-identity.mjs';
 import {parseSupplierPix,supplierPixSummary} from '@/lib/supplier-pix.mjs';
 import {supplierSubmissionView} from '@/lib/supplier-private-view.mjs';
 import {ownsAcquisitionSource,orderAcquisitionSources,currentAcquisitionSources} from '@/lib/vellorsnekers-acquisition-sources.mjs';
-import {SNECKERS_SUPPLIER_ID} from '@/lib/superfrete-config.mjs';
+import {SNECKERS_SUPPLIER_ID,SNECKERS_TERMS_KEY} from '@/lib/superfrete-config.mjs';
 import {publicLabels} from '@/lib/superfrete-tracking.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const adminRoles=['admin','super_admin'];
@@ -78,7 +78,7 @@ export async function GET(req,{params}){try{const {action}=await params;const q=
     registryOnly?null:sql(`SELECT sub.*,s.business_name,to_jsonb(p)->'showcase_photo' AS showcase_photo FROM supplier_submissions sub JOIN suppliers s ON s.id=sub.supplier_id LEFT JOIN products p ON p.id=sub.product_id WHERE sub.status<>'deleted' ORDER BY (sub.status='pending') DESC,sub.created_at DESC LIMIT 100`),
     registryOnly?null:sql('SELECT c.id,c.name,c.slug,c.parent_id FROM categories c LEFT JOIN categories root ON root.id=c.parent_id WHERE c.active AND COALESCE(root.active,true) ORDER BY c.name'),
     registryOnly?null:sql(`SELECT COUNT(*)::int AS total FROM product_variants v JOIN products p ON p.id=v.product_id WHERE p.supplier_id IS NULL AND p.launch_archived_at IS NULL`)
-   ]);if(queue){const own=queue.rows.filter(s=>ownsAcquisitionSource(s.supplier_id));const sources=await currentAcquisitionSources(sql,own[0]?.supplier_id,own.flatMap(s=>(s.variants||[]).map(v=>v.sku)));queue.rows=queue.rows.map(s=>ownsAcquisitionSource(s.supplier_id)?{...s,variants:(s.variants||[]).map(v=>sources.has(String(v.sku).toUpperCase())?{...v,source_url:sources.get(String(v.sku).toUpperCase())}:v)}:s);}
+   ]);if(queue){const own=queue.rows.filter(s=>ownsAcquisitionSource(s.supplier_id));const sources=await currentAcquisitionSources(sql,own[0]?.supplier_id,own.flatMap(s=>(s.variants||[]).map(v=>v.sku)));const terms=own.length?(await sql('SELECT value FROM store_settings WHERE key=$1',[SNECKERS_TERMS_KEY])).rows[0]?.value||{}:{};queue.rows=queue.rows.map(s=>ownsAcquisitionSource(s.supplier_id)?{...s,acquisition_terms:terms[s.product_id]||null,variants:(s.variants||[]).map(v=>sources.has(String(v.sku).toUpperCase())?{...v,acquisition_url:sources.get(String(v.sku).toUpperCase())}:v)}:s);}
   return ok({suppliers:suppliers.rows,...(invites?{invites:invites.rows}:{}),...(queue?{queue:queue.rows}:{}),...(categories?{categories:categories.rows}:{}),...(unlinked?{unlinked_variants:unlinked.rows[0].total}:{})})
   }
   if(action==='admin-cancellations'){
@@ -118,7 +118,7 @@ export async function GET(req,{params}){try{const {action}=await params;const q=
    sql('SELECT pix_type,pix_key,holder_name,updated_at FROM supplier_pix_accounts WHERE supplier_id=$1',[supplier.id]),
    supplierListings(supplier.id),
    sql(`SELECT c.id,c.name,c.slug,c.sort_order,to_jsonb(c)->>'parent_id' AS parent_id,to_jsonb(c)->>'image_url' AS image_url,p.slug AS parent_slug FROM categories c LEFT JOIN categories p ON p.id=(to_jsonb(c)->>'parent_id')::uuid WHERE c.active AND (p.id IS NULL OR p.active) ORDER BY c.sort_order,c.name`)]);
-  return ok({revision,user:publicUser(user),listings,categories:categories.rows,supplier,...(subs?{submissions:subs.rows.map(supplierSubmissionView)}:{}),products:products.rows,orders:orders.rows,pix_account:supplierPixSummary(pixAccount.rows[0]),...(changes?{price_requests:changes.rows}:{}),notifications:notices})
+  return ok({revision,user:publicUser(user),listings,categories:categories.rows,supplier,...(subs?{submissions:subs.rows.map(supplierSubmissionView)}:{}),products:products.rows,orders:orders.rows,internal_acquisition:ownsAcquisitionSource(supplier.id),pix_account:ownsAcquisitionSource(supplier.id)?null:supplierPixSummary(pixAccount.rows[0]),...(changes?{price_requests:changes.rows}:{}),notifications:notices})
  }
  throw new HttpError(404,'Recurso desconhecido.');
  }catch(e){return fail(e)}}
@@ -191,6 +191,7 @@ export async function POST(req,{params}){try{originGuard(req);const {action}=awa
   return ok({updated:true});
  }
  if(action==='pix-account'){
+  ensure(!ownsAcquisitionSource(supplier.id),'Fornecedor interno não recebe repasse Pix.',409);
   const pix=await transaction(async c=>{
    const current=(await c.query('SELECT pix_type,pix_key,holder_name FROM supplier_pix_accounts WHERE supplier_id=$1 FOR UPDATE',[supplier.id])).rows[0];
    const rawKey=String(x.pix_key||'').trim();
