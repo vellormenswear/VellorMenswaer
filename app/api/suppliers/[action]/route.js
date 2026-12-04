@@ -11,6 +11,8 @@ import {isBrazilianDocument} from '@/lib/store-identity.mjs';
 import {parseSupplierPix,supplierPixSummary} from '@/lib/supplier-pix.mjs';
 import {supplierSubmissionView} from '@/lib/supplier-private-view.mjs';
 import {ownsAcquisitionSource,orderAcquisitionSources,currentAcquisitionSources} from '@/lib/vellorsnekers-acquisition-sources.mjs';
+import {SNECKERS_SUPPLIER_ID} from '@/lib/superfrete-config.mjs';
+import {publicLabels} from '@/lib/superfrete-tracking.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const adminRoles=['admin','super_admin'];
 // Somente o fornecedor dono do grupo visualiza os avisos. O marcador de leitura
@@ -31,9 +33,9 @@ async function supplierNotices(supplierId){
  return result.rows;
 }
 
-async function supplierOrders(supplierId){const result=await sql(`SELECT g.id,g.order_id,g.payment_status,g.fulfillment_status,g.supplier_amount_cents,g.preparation_days,g.delivery_days_min,g.delivery_days_max,g.tracking_code,g.carrier,g.created_at,g.paid_at,o.order_number,(SELECT n.id FROM notifications n WHERE n.order_id=g.order_id AND n.payload->>'group_id'=g.id::text AND n.kind='supplier_size_changed' ORDER BY n.created_at DESC,n.id DESC LIMIT 1) AS size_revision,CASE WHEN g.payment_status='approved' AND g.fulfillment_status<>'awaiting_payout' THEN o.recipient_snapshot ELSE NULL END AS recipient_snapshot,
+async function supplierOrders(supplierId){const result=await sql(`SELECT g.id,g.order_id,g.payment_status,g.fulfillment_status,g.supplier_amount_cents,g.preparation_days,g.delivery_days_min,g.delivery_days_max,g.tracking_code,g.carrier,g.created_at,g.paid_at,g.posted_at,(g.supplier_id='${SNECKERS_SUPPLIER_ID}'::uuid AND COALESCE(g.items_snapshot->0->'superfrete'->>'service_id' IN ('3','31'),false)) AS superfrete_managed,CASE WHEN (g.supplier_id='${SNECKERS_SUPPLIER_ID}'::uuid AND COALESCE(g.items_snapshot->0->'superfrete'->>'service_id' IN ('3','31'),false)) THEN (SELECT value->'labels' FROM store_settings WHERE key='superfrete_shipment:'||g.id::text AND sensitive=true) ELSE NULL END AS sf_labels,o.order_number,(SELECT n.id FROM notifications n WHERE n.order_id=g.order_id AND n.payload->>'group_id'=g.id::text AND n.kind='supplier_size_changed' ORDER BY n.created_at DESC,n.id DESC LIMIT 1) AS size_revision,CASE WHEN g.payment_status='approved' AND g.fulfillment_status<>'awaiting_payout' THEN o.recipient_snapshot ELSE NULL END AS recipient_snapshot,
    COALESCE(json_agg(json_build_object('id',i.id,'sku',i.sku_snapshot,'product_code',p.product_code,'product_slug',p.slug,'name',oi.product_name_snapshot,'variant',oi.variant_snapshot,'image_url',oi.image_url_snapshot,'size',i.size_snapshot,'qty',i.quantity,'cost_cents',i.unit_cost_cents)) FILTER(WHERE i.id IS NOT NULL),'[]') AS items FROM supplier_order_groups g JOIN orders o ON o.id=g.order_id LEFT JOIN supplier_order_items i ON i.group_id=g.id LEFT JOIN order_items oi ON oi.id=i.order_item_id AND oi.order_id=g.order_id LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id WHERE g.supplier_id=$1 GROUP BY g.id,o.id ORDER BY g.created_at DESC LIMIT 150`,[supplierId]);
- if(ownsAcquisitionSource(supplierId)&&result.rows.length){const links=new Map((await orderAcquisitionSources(sql,{groupIds:result.rows.map(g=>g.id)})).map(x=>[x.supplier_item_id,x.source_url]));result.rows=result.rows.map(g=>({...g,internal_acquisition:true,items:g.items.map(i=>links.has(i.id)?{...i,acquisition_url:links.get(i.id)}:i)}));}
+ if(ownsAcquisitionSource(supplierId)&&result.rows.length){const links=new Map((await orderAcquisitionSources(sql,{groupIds:result.rows.map(g=>g.id)})).map(x=>[x.supplier_item_id,x.source_url]));result.rows=result.rows.map(({sf_labels,...g})=>({...g,internal_acquisition:true,superfrete_shipments:publicLabels(Array.isArray(sf_labels)?sf_labels:[]),items:g.items.map(i=>links.has(i.id)?{...i,acquisition_url:links.get(i.id)}:i)}));}
  return result;}
 
 async function supplierDashboardRevision(supplierId){
@@ -224,7 +226,7 @@ export async function POST(req,{params}){try{originGuard(req);const {action}=awa
  }
  if(action==='ship'){
   ensure(uuid(x.group_id),'Pedido inválido.');const carrier=txt(x.carrier,120),tracking=txt(x.tracking,150);ensure(carrier.length>=2&&tracking.length>=4,'Transportadora e rastreamento são obrigatórios.');
-  const r=await transaction(async c=>{const group=await c.query("SELECT id,order_id FROM supplier_order_groups WHERE id=$1 AND supplier_id=$2 FOR UPDATE",[x.group_id,supplier.id]);ensure(group.rowCount,'Pedido indisponível.',404);
+  const r=await transaction(async c=>{const group=await c.query("SELECT id,order_id,items_snapshot->0->'superfrete' AS sf FROM supplier_order_groups WHERE id=$1 AND supplier_id=$2 FOR UPDATE",[x.group_id,supplier.id]);ensure(group.rowCount,'Pedido indisponível.',404);ensure(!ownsAcquisitionSource(supplier.id)||![3,31].includes(Number(group.rows[0].sf?.service_id)),'A postagem deste pedido é confirmada pela SuperFrete.',409);
    const revisions=await c.query("SELECT n.id,EXISTS(SELECT 1 FROM supplier_notification_reads r WHERE r.supplier_id=$2 AND r.notification_id=n.id) AS acknowledged FROM notifications n WHERE n.order_id=$1 AND n.payload->>'group_id'=$3 AND n.kind='supplier_size_changed' ORDER BY n.created_at DESC,n.id DESC",[group.rows[0].order_id,supplier.id,x.group_id]);
    ensure(!revisions.rowCount||(String(x.size_revision||'')===revisions.rows[0].id&&revisions.rows.every(n=>n.acknowledged)),'O tamanho foi atualizado. Confira os avisos, confirme as alterações e atualize o pedido antes da postagem.',409);
    return c.query(`UPDATE supplier_order_groups g SET fulfillment_status='shipped',carrier=$1,tracking_code=$2,posted_at=now(),updated_at=now() WHERE id=$3 AND supplier_id=$4 AND g.payment_status='approved' AND g.fulfillment_status IN ('paid','preparing') RETURNING id,order_id`,[carrier,tracking,x.group_id,supplier.id]);});ensure(r.rowCount,'Pedido indisponível para postagem.',409);await audit(user.id,'supplier.order_shipped','supplier_group',x.group_id);return ok({updated:true})
@@ -235,7 +237,7 @@ export async function POST(req,{params}){try{originGuard(req);const {action}=awa
  if(action==='cancel'){
   ensure(uuid(x.group_id),'Pedido inválido.');const reason=txt(x.reason,400);ensure(reason.length>=8,'Informe o motivo do cancelamento.');
   const r=await transaction(async c=>{const z=await c.query('SELECT * FROM supplier_order_groups WHERE id=$1 AND supplier_id=$2 FOR UPDATE',[x.group_id,supplier.id]);ensure(z.rowCount,'Pedido não encontrado.',404);const g=z.rows[0];
-   ensure(['paid','preparing'].includes(g.fulfillment_status)&&g.payment_status==='approved','Cancelamento permitido apenas antes da postagem e após pagamento confirmado.',409);
+   ensure(['paid','preparing'].includes(g.fulfillment_status)&&g.payment_status==='approved'&&(!ownsAcquisitionSource(supplier.id)||!g.posted_at),'Cancelamento permitido apenas antes da postagem e após pagamento confirmado.',409);
    await c.query("UPDATE supplier_order_groups SET fulfillment_status='cancel_requested',payment_status='refund_pending',canceled_reason=$1,updated_at=now() WHERE id=$2",[reason,g.id]);
    await c.query('INSERT INTO notifications(order_id,kind,title,payload) VALUES($1,$2,$3,$4)',[g.order_id,'supplier_cancel','Fornecedor cancelou um pedido; reembolso pendente',JSON.stringify({group_id:g.id,reason,supplier_id:supplier.id})]);return g;
   });
