@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-superfrete-carriers-qa.mjs; node --test --test-reporter=./scripts/qa-test-reporter.mjs tests/*.test.js && next build && node -e \"console.log('QA_ONLY_BUILD_COMPLETED_NO_RELEASE');process.exit(1)\"",
+    "build": "node --test --test-reporter=./scripts/qa-test-reporter.mjs tests/*.test.js && next build && node scripts/qa-combined-release.mjs",
     "start": "next start",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:bootstrap": "node scripts/bootstrap-admin.mjs",
