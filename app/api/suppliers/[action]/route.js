@@ -48,6 +48,8 @@ async function supplierDashboardRevision(supplierId){
   (SELECT string_agg(v.id::text||':'||v.xmin::text,',' ORDER BY v.id) FROM product_variants v JOIN own_products p ON p.id=v.product_id),
   (SELECT string_agg(s.id::text||':'||s.xmin::text,',' ORDER BY s.id) FROM supplier_submissions s WHERE s.supplier_id=$1 AND s.status<>'deleted'),
   (SELECT string_agg(g.id::text||':'||g.xmin::text,',' ORDER BY g.id) FROM own_groups g),
+  (SELECT string_agg(sf.key||':'||sf.xmin::text,',' ORDER BY sf.key) FROM own_groups g JOIN store_settings sf ON sf.key='superfrete_shipment:'||g.id::text AND sf.sensitive=true WHERE $1::uuid='${SNECKERS_SUPPLIER_ID}'::uuid),
+  (SELECT string_agg(sf.key||':'||sf.xmin::text,',' ORDER BY sf.key) FROM store_settings sf WHERE $1::uuid='${SNECKERS_SUPPLIER_ID}'::uuid AND sf.sensitive=true AND left(sf.key,length('vellorsnekers_source:'))='vellorsnekers_source:'),
   (SELECT string_agg(o.id::text||':'||o.xmin::text,',' ORDER BY o.id) FROM orders o JOIN own_groups g ON g.order_id=o.id),
   (SELECT string_agg(i.id::text||':'||i.xmin::text,',' ORDER BY i.id) FROM supplier_order_items i JOIN own_groups g ON g.id=i.group_id),
   (SELECT string_agg(oi.id::text||':'||oi.xmin::text,',' ORDER BY oi.id) FROM order_items oi JOIN supplier_order_items i ON i.order_item_id=oi.id JOIN own_groups g ON g.id=i.group_id),
