@@ -10,6 +10,7 @@ import {randomToken,sha256,passwordHash} from '@/lib/security';
 import {isBrazilianDocument} from '@/lib/store-identity.mjs';
 import {parseSupplierPix,supplierPixSummary} from '@/lib/supplier-pix.mjs';
 import {supplierSubmissionView} from '@/lib/supplier-private-view.mjs';
+import {ownsAcquisitionSource,orderAcquisitionSources,currentAcquisitionSources} from '@/lib/vellorsnekers-acquisition-sources.mjs';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 const adminRoles=['admin','super_admin'];
 // Somente o fornecedor dono do grupo visualiza os avisos. O marcador de leitura
@@ -30,8 +31,10 @@ async function supplierNotices(supplierId){
  return result.rows;
 }
 
-async function supplierOrders(supplierId){return sql(`SELECT g.id,g.order_id,g.payment_status,g.fulfillment_status,g.supplier_amount_cents,g.preparation_days,g.delivery_days_min,g.delivery_days_max,g.tracking_code,g.carrier,g.created_at,g.paid_at,o.order_number,(SELECT n.id FROM notifications n WHERE n.order_id=g.order_id AND n.payload->>'group_id'=g.id::text AND n.kind='supplier_size_changed' ORDER BY n.created_at DESC,n.id DESC LIMIT 1) AS size_revision,CASE WHEN g.payment_status='approved' AND g.fulfillment_status<>'awaiting_payout' THEN o.recipient_snapshot ELSE NULL END AS recipient_snapshot,
-   COALESCE(json_agg(json_build_object('id',i.id,'sku',i.sku_snapshot,'product_code',p.product_code,'name',oi.product_name_snapshot,'variant',oi.variant_snapshot,'image_url',oi.image_url_snapshot,'size',i.size_snapshot,'qty',i.quantity,'cost_cents',i.unit_cost_cents)) FILTER(WHERE i.id IS NOT NULL),'[]') AS items FROM supplier_order_groups g JOIN orders o ON o.id=g.order_id LEFT JOIN supplier_order_items i ON i.group_id=g.id LEFT JOIN order_items oi ON oi.id=i.order_item_id AND oi.order_id=g.order_id LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id WHERE g.supplier_id=$1 GROUP BY g.id,o.id ORDER BY g.created_at DESC LIMIT 150`,[supplierId]);}
+async function supplierOrders(supplierId){const result=await sql(`SELECT g.id,g.order_id,g.payment_status,g.fulfillment_status,g.supplier_amount_cents,g.preparation_days,g.delivery_days_min,g.delivery_days_max,g.tracking_code,g.carrier,g.created_at,g.paid_at,o.order_number,(SELECT n.id FROM notifications n WHERE n.order_id=g.order_id AND n.payload->>'group_id'=g.id::text AND n.kind='supplier_size_changed' ORDER BY n.created_at DESC,n.id DESC LIMIT 1) AS size_revision,CASE WHEN g.payment_status='approved' AND g.fulfillment_status<>'awaiting_payout' THEN o.recipient_snapshot ELSE NULL END AS recipient_snapshot,
+   COALESCE(json_agg(json_build_object('id',i.id,'sku',i.sku_snapshot,'product_code',p.product_code,'name',oi.product_name_snapshot,'variant',oi.variant_snapshot,'image_url',oi.image_url_snapshot,'size',i.size_snapshot,'qty',i.quantity,'cost_cents',i.unit_cost_cents)) FILTER(WHERE i.id IS NOT NULL),'[]') AS items FROM supplier_order_groups g JOIN orders o ON o.id=g.order_id LEFT JOIN supplier_order_items i ON i.group_id=g.id LEFT JOIN order_items oi ON oi.id=i.order_item_id AND oi.order_id=g.order_id LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN products p ON p.id=v.product_id WHERE g.supplier_id=$1 GROUP BY g.id,o.id ORDER BY g.created_at DESC LIMIT 150`,[supplierId]);
+ if(ownsAcquisitionSource(supplierId)&&result.rows.length){const links=new Map((await orderAcquisitionSources(sql,{groupIds:result.rows.map(g=>g.id)})).map(x=>[x.supplier_item_id,x.source_url]));result.rows=result.rows.map(g=>({...g,items:g.items.map(i=>links.has(i.id)?{...i,acquisition_url:links.get(i.id)}:i)}));}
+ return result;}
 
 async function supplierDashboardRevision(supplierId){
  const r=await sql(`WITH own_groups AS (SELECT id,order_id,xmin FROM supplier_order_groups WHERE supplier_id=$1 AND order_id IS NOT NULL),
@@ -73,7 +76,8 @@ export async function GET(req,{params}){try{const {action}=await params;const q=
     registryOnly?null:sql(`SELECT sub.*,s.business_name,to_jsonb(p)->'showcase_photo' AS showcase_photo FROM supplier_submissions sub JOIN suppliers s ON s.id=sub.supplier_id LEFT JOIN products p ON p.id=sub.product_id WHERE sub.status<>'deleted' ORDER BY (sub.status='pending') DESC,sub.created_at DESC LIMIT 100`),
     registryOnly?null:sql('SELECT c.id,c.name,c.slug,c.parent_id FROM categories c LEFT JOIN categories root ON root.id=c.parent_id WHERE c.active AND COALESCE(root.active,true) ORDER BY c.name'),
     registryOnly?null:sql(`SELECT COUNT(*)::int AS total FROM product_variants v JOIN products p ON p.id=v.product_id WHERE p.supplier_id IS NULL AND p.launch_archived_at IS NULL`)
-   ]);return ok({suppliers:suppliers.rows,...(invites?{invites:invites.rows}:{}),...(queue?{queue:queue.rows}:{}),...(categories?{categories:categories.rows}:{}),...(unlinked?{unlinked_variants:unlinked.rows[0].total}:{})})
+   ]);if(queue){const own=queue.rows.filter(s=>ownsAcquisitionSource(s.supplier_id));const sources=await currentAcquisitionSources(sql,own[0]?.supplier_id,own.flatMap(s=>(s.variants||[]).map(v=>v.sku)));queue.rows=queue.rows.map(s=>ownsAcquisitionSource(s.supplier_id)?{...s,variants:(s.variants||[]).map(v=>sources.has(String(v.sku).toUpperCase())?{...v,source_url:sources.get(String(v.sku).toUpperCase())}:v)}:s);}
+  return ok({suppliers:suppliers.rows,...(invites?{invites:invites.rows}:{}),...(queue?{queue:queue.rows}:{}),...(categories?{categories:categories.rows}:{}),...(unlinked?{unlinked_variants:unlinked.rows[0].total}:{})})
   }
   if(action==='admin-cancellations'){
    const r=await sql(`SELECT g.id,g.supplier_id,g.order_id,g.provider_payment_id,g.payment_status,g.fulfillment_status,g.canceled_reason,s.business_name,ce.error_message FROM supplier_order_groups g JOIN suppliers s ON s.id=g.supplier_id LEFT JOIN supplier_cancel_events ce ON ce.group_id=g.id WHERE g.fulfillment_status='cancel_requested' OR g.payment_status IN ('refund_failed','refund_pending') ORDER BY g.updated_at DESC LIMIT 100`);return ok({groups:r.rows})
