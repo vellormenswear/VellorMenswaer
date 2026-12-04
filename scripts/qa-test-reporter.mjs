@@ -1,0 +1,1 @@
+export default async function* report(events){for await(const {type,data} of events){if(type==='test:fail'){const e=data.details?.error;yield 'QA_TEST_FAIL '+JSON.stringify({name:data.name,file:data.file,line:data.line,message:String(e?.cause?.message||e?.message||'').slice(0,350)})+'\n';}else if(type==='test:summary'){yield 'QA_TEST_SUMMARY '+JSON.stringify(data.counts)+'\n';}}}
