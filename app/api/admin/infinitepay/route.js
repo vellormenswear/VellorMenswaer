@@ -1,3 +1,4 @@
+import {SNECKERS_SUPPLIER_ID} from '@/lib/superfrete-config.mjs';
 import {sql,db,transaction,audit,auditTx} from '@/lib/db';
 import {applyMarketplaceMigrations} from '@/lib/marketplace-auto-schema.mjs';
 import {requireRole} from '@/lib/auth';
@@ -36,6 +37,7 @@ export async function POST(req){try{
  const result=await transaction(async c=>{
   const r=await c.query("SELECT g.*,o.payment_status AS order_payment,o.status AS order_status,s.integration_provider FROM supplier_order_groups g JOIN orders o ON o.id=g.order_id JOIN suppliers s ON s.id=g.supplier_id WHERE g.id=$1 FOR UPDATE OF g",[x.group_id]);
   ensure(r.rowCount,'Pedido de fornecedor nao encontrado.',404);const group=r.rows[0];
+  ensure(group.supplier_id!==SNECKERS_SUPPLIER_ID,'Fornecedor interno não recebe repasse Pix.',409);
   ensure(group.integration_provider!=='youdraw','O Pix da YouDraw é confirmado pela API.',409);
   ensure(group.payment_status==='approved'&&group.order_payment==='approved'&&['paid','processing','packing'].includes(group.order_status)&&group.fulfillment_status==='awaiting_payout',
    'Repasse indisponivel: pedido nao pago, ja registrado ou em disputa.',409);

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {SNECKERS_SUPPLIER_ID} from '@/lib/superfrete-config.mjs';
 import Link from 'next/link';import Frame from '@/components/Frame';
 const brl=x=>(Number(x||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function InfinitepayAdmin(){
@@ -48,7 +49,7 @@ export default function InfinitepayAdmin(){
    {(data.groups||[]).length===0&&<p>Sem pedidos InfinitePay pagos.</p>}
    {(data.groups||[]).map(g=><div className="card" key={g.id}>
     <p><b>{g.business_name}</b> · Pedido #{g.order_number}</p>
-    <p>Venda: {brl(g.amount_cents)} · Repasse ao fornecedor: <b>{brl(g.supplier_amount_cents)}</b></p>
+    <p>Venda: {brl(g.amount_cents)} · {g.supplier_id===SNECKERS_SUPPLIER_ID?'Custo da aquisição e frete':'Repasse ao fornecedor'}: <b>{brl(g.supplier_amount_cents)}</b></p>
     <p>Pagamento: {g.payment_status} · Preparação: {g.fulfillment_status}</p>
     {g.provider_payment_status==='paid'&&<p className="notice ok">Repasse confirmado pela YouDraw.</p>}{g.transfer_reference&&<p className="notice ok">Pix registrado: {g.transfer_reference}{g.payout_holder_name?' · '+g.payout_holder_name:''}{g.payout_pix_suffix?' · chave final '+g.payout_pix_suffix:''}</p>}
     {g.order_id&&<Link className="tiny" href={'/admin?pedido='+encodeURIComponent(g.order_id)}>Abrir pedido</Link>}

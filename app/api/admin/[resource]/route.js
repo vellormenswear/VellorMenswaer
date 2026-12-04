@@ -90,6 +90,26 @@ export async function POST(req,{params}){try{originGuard(req);const u=await requ
   if(resource==='cancel-order'){const reason=txt(x.reason,400);ensure(reason.length>=5,'Informe o motivo do cancelamento.');return ok(await cancelAdminOrder({id:x.id,actor:u.id,reason}));}
   return ok(await confirmAdminRefund({id:x.id,actor:u.id,reference:txt(x.reference,150),amount:x.amount_cents,confirmed:x.confirmed}));
  }
+ if(resource==='confirm-acquisition'){
+  await requireRole(req,['admin','super_admin']);ensure(uuid(x.group_id),'Pedido inválido.');
+  return ok(await transaction(async c=>{
+   const order=(await c.query("SELECT o.id,o.status,o.payment_status FROM orders o JOIN supplier_order_groups g ON g.order_id=o.id WHERE g.id=$1 AND g.supplier_id=$2 FOR UPDATE OF o",[x.group_id,SNECKERS_SUPPLIER_ID])).rows[0];
+   ensure(order,'Pedido interno não encontrado.',404);
+   const groups=(await c.query("SELECT id,supplier_id,payment_status,fulfillment_status,posted_at,tracking_code FROM supplier_order_groups WHERE order_id=$1 ORDER BY id FOR UPDATE",[order.id])).rows;
+   const g=groups.find(g=>g.id===x.group_id);ensure(g&&g.supplier_id===SNECKERS_SUPPLIER_ID,'Pedido interno não encontrado.',404);
+   ensure(order.payment_status==='approved'&&g.payment_status==='approved'&&['paid','processing','packing'].includes(order.status)&&g.fulfillment_status==='awaiting_payout'&&!g.posted_at&&!g.tracking_code,'Aquisição indisponível.',409);
+   const payment=await c.query("SELECT 1 FROM payments WHERE order_id=$1 AND provider='infinitepay' AND status='approved'",[order.id]);
+   const conflicts=await c.query("SELECT 1 WHERE EXISTS(SELECT 1 FROM payments WHERE order_id=$1 AND status IN ('refunded','partial_refund')) OR EXISTS(SELECT 1 FROM supplier_manual_payouts WHERE group_id=$2)",[order.id,g.id]);
+   ensure(payment.rowCount&&!conflicts.rowCount,'Pagamento não conciliado ou em disputa.',409);
+   await c.query("UPDATE supplier_order_groups SET fulfillment_status='preparing',updated_at=now() WHERE id=$1",[g.id]);
+   if(groups.every(row=>row.id===g.id||['preparing','shipped','delivered'].includes(row.fulfillment_status))){
+    await c.query("UPDATE orders SET status='packing',updated_at=now() WHERE id=$1",[order.id]);
+    await c.query("INSERT INTO order_status_history(order_id,from_status,to_status,actor_id,note) VALUES($1,$2,'packing',$3,$4)",[order.id,order.status,u.id,'Aquisição dos itens confirmada — Em separação.']);
+   }
+   await auditTx(c,u.id,'supplier.acquisition_confirmed','supplier_group',g.id,{fulfillment_status:g.fulfillment_status},{fulfillment_status:'preparing',order_id:order.id});
+   return {recorded:true};
+  }));
+ }
  if(resource==='order-size'){
   await requireRole(req,['admin','super_admin']);ensure(uuid(x.id)&&uuid(x.item_id),'Pedido ou item inválido.');const size=txt(x.size,30),expected=txt(x.expected_size,30);ensure(size,'Informe o novo tamanho.');
   const changed=await transaction(async c=>{
