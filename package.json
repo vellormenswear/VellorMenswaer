@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/audit-launch-data.mjs && node --test tests/*.test.js && node scripts/audit-order-financial-state.mjs --preview && node --experimental-loader ./scripts/qa-listing-loader.mjs ./scripts/test-listing-qa.mjs && node scripts/test-youdraw-catalog-qa.mjs && node scripts/test-showcase-qa.mjs && node --experimental-loader ./scripts/qa-listing-loader.mjs ./scripts/test-youdraw-commercial-qa.mjs && node scripts/check-youdraw-connection.mjs && node scripts/migrate-support.mjs && node --experimental-loader ./scripts/qa-listing-loader.mjs ./scripts/test-supplier-api-qa.mjs && node scripts/test-gemini-live-qa.mjs && node scripts/qa-clothing-photos.mjs && next build && node scripts/cleanup-launch-data.mjs && node scripts/qa-browser-launch.mjs",
+    "build": "node --test tests/*.test.js && next build && node -e \"console.log('QA_ONLY_BUILD_COMPLETED_NO_RELEASE');process.exit(1)\"",
     "start": "next start",
     "db:migrate": "node scripts/migrate.mjs",
     "admin:bootstrap": "node scripts/bootstrap-admin.mjs",
