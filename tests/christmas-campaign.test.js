@@ -48,5 +48,6 @@ test('10% autorizado para os 11 tênis: exceção à estimativa somente neste Na
  assert.equal(promoGroupSafe(57591,57591,[line],0),false);
  assert.equal(promoGroupSafe(57591,51999,[{...line,christmas_margin_exception:false}],0),false);
  assert.equal(promoGroupSafe(57591,51999,[line],1),false);
- assert.equal(promoGroupSafe(57591+10000,51999+9500,[line],0),false);
+ assert.equal(promoGroupSafe(57591+10000,51999+9500,[line],0),true);
+ assert.equal(promoGroupSafe(67591,66500,[line],0),false);
 });
