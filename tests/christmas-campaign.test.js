@@ -26,7 +26,7 @@ test('combo de roupa não consome Pix independente de relógio de outro forneced
  const p=planQuantityDiscount([group('clothes',[s(4)]),group('watch',[item(watch,1,19990,10600,17991)])],rule);
  assert.equal(p.discount_cents,3970);
  assert.equal(p.groups[0].total,19990);assert.equal(p.groups[1].total,19990);
- assert.ok(p.pix_total_cents<=39980-1990&&p.pix_total_cents>=39980-1999);
+ assert.equal(p.pix_total_cents,39980-1999);
 });
 test('consulta exige campanha ativa e escopo autorizado',async()=>{
  assert.deepEqual(await readChristmasFamilies(async(q,p)=>{assert.match(q,/c.enabled AND c.starts_at<=now/);assert.equal(p[1],CHRISTMAS_CAMPAIGN_ID);return {rows:[]}}),[]);
