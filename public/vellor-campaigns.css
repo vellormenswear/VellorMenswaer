@@ -149,3 +149,12 @@ vellor-seasonal-scene.campaign-ornament{width:150px;width:min(var(--scene-target
 
 /* Faixas institucionais acompanham a campanha sem alterar o desenho padrão. */
 html[data-season] .brand-top,html[data-season] .vll-brand-top{background-image:var(--vll-brand-gradient)}
+
+/* Natal only: independent decoration layer. No changes to logo sizing, color or header layout. */
+.vll-christmas-decoration{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none!important;display:block}
+.vll-christmas-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.vll-christmas-snow i{position:absolute;left:var(--flake-x);top:-9px;width:var(--flake-size);height:var(--flake-size);border-radius:50%;background:#fff;opacity:0;box-shadow:0 0 3px rgba(255,255,255,.7);animation:vll-christmas-header-snow var(--flake-time) linear var(--flake-delay) infinite!important;pointer-events:none}
+.vll-christmas-logo-decoration{position:absolute;display:block;pointer-events:none;opacity:0}
+.vll-christmas-logo-decoration[data-snow-ready]{opacity:1}
+@keyframes vll-christmas-header-snow{0%{transform:translate(0,-8px);opacity:0}12%{opacity:.76}80%{opacity:.62}100%{transform:translate(var(--flake-drift),145px);opacity:0}}
+@media(max-width:760px){.vll-christmas-snow i:nth-child(n+19){display:none}}
