@@ -33,3 +33,20 @@ test('consulta exige campanha ativa e escopo autorizado',async()=>{
  assert.throws(()=>parseChristmasFamilies({...draft,families:[{...draft.families[0],unit_cents:7790},draft.families[1]]}));
  assert.deepEqual(await readChristmasFamilies(async()=>({rows:[{value:draft}]})),families);
 });
+
+import {campaignApprovedPrice,promotionalPrice,promoGroupSafe} from '../lib/campaign-pricing.mjs';
+test('10% autorizado para os 11 tênis: exceção à estimativa somente neste Natal e nos valores aprovados',()=>{
+ const prices=[["6849e30d-d780-4343-9a11-3b7a08f79b67",59990,44999],["9fa9216e-3de5-4e51-9a53-b61941dae55f",59990,44999],["39d90deb-74f4-483d-8398-33e5de36eb8a",63990,49999],["71cb4044-dd40-4bbd-a646-29ea5d0ec98c",46990,32998],["88742eee-c04c-463a-a380-e91fe921e9f9",51990,37999],["67c198c5-08cd-4bb6-88ad-731f7e0d954d",48990,35061],["5284f9d9-fd44-47ed-b1cf-1a765d39c9a7",56990,42749],["012e5285-db53-4ad3-b7d4-2f7a53ddc21d",53990,39999],["35bb4578-54f4-41d9-bc26-a7d36cc6a4ad",53990,39999],["aff29c63-412c-439e-b802-e3f9ea862b80",48990,34999],["70f322d4-0a5b-4afa-bae5-79575113cfb0",60990,46990]];
+ for(const [id,price,cost] of prices)assert.equal(campaignApprovedPrice(price,cost,1000,CHRISTMAS_CAMPAIGN_ID,id),price-Math.floor(price/10));
+ const [id,price,cost]=prices[2];
+ assert.equal(promotionalPrice(price,cost,1000),price);
+ assert.equal(campaignApprovedPrice(price,cost,1000,'outro',id),price);
+ assert.equal(campaignApprovedPrice(price,cost+1,1000,CHRISTMAS_CAMPAIGN_ID,id),price);
+ assert.equal(campaignApprovedPrice(price,cost,1100,CHRISTMAS_CAMPAIGN_ID,id),price);
+ const line={product_id:id,unit_cents:57591,cost_cents:49999,qty:1,promotion_discount_cents:6399,christmas_margin_exception:true};
+ assert.equal(promoGroupSafe(57591,51999,[line],0),true);
+ assert.equal(promoGroupSafe(57591,57591,[line],0),false);
+ assert.equal(promoGroupSafe(57591,51999,[{...line,christmas_margin_exception:false}],0),false);
+ assert.equal(promoGroupSafe(57591,51999,[line],1),false);
+ assert.equal(promoGroupSafe(57591+10000,51999+9500,[line],0),false);
+});

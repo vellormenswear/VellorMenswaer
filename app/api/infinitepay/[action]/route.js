@@ -4,7 +4,7 @@ import {applyProviderFreight} from '@/lib/youdraw-checkout.mjs';
 import {buildYouDrawOrder} from '@/lib/youdraw-fulfillment.mjs';
 import {normalizeRecipientCpf} from '@/lib/youdraw-rules.mjs';
 import {recipientSnapshot} from '@/lib/address-recipient.mjs';
-import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,promoGroupSafe,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan} from '@/lib/campaign-pricing.mjs';
+import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,promoGroupSafe,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan,CAMPAIGN_MARGIN_EXCEPTION} from '@/lib/campaign-pricing.mjs';
 import {sql,transaction} from '@/lib/db';
 import {approvedAffiliate} from '@/lib/affiliate-service';
 import {affiliateOriginal} from '@/lib/affiliate-rules.mjs';
@@ -116,19 +116,19 @@ export async function POST(req,{params}){try{
  const plan=applyProviderFreight(basePlan,quote._shipping_by_supplier);
  const list=plan.groups;
  ensure(plan.discount_cents===quote.discount_cents&&plan.pix_total_cents===quote.pix_total_cents,'Desconto alterado. Atualize a cotação.',409);
- ensure(list.every(g=>g.total>g.cost&&(!g.items.some(i=>i.promotion_discount_cents>0)||promoGroupSafe(g.total,g.cost)))&&list.length<=20,'Valor insuficiente para os fornecedores e taxas.',409);
+ ensure(list.every(g=>g.total>g.cost&&(!g.items.some(i=>i.promotion_discount_cents>0)||promoGroupSafe(g.total,g.cost,g.items,g.discount)))&&list.length<=20,'Valor insuficiente para os fornecedores e taxas.',409);
  ensure(quote.total_cents-pixPlan(list).floor===quote.pix_total_cents,'Desconto Pix alterado. Atualize a cotação.',409);
  const batch=randomUUID();
  const reservedBatch=await transaction(async c=>{
   const attempt=await c.query('INSERT INTO checkout_attempts(customer_id,idempotency_key,checkout_batch_id,request_hash) VALUES($1,$2,$3,$4) ON CONFLICT(customer_id,idempotency_key) DO NOTHING RETURNING checkout_batch_id',[u.id,x.idempotency_key,batch,requestHash]);
   if(!attempt.rowCount){const existing=await c.query('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);ensure(existing.rows[0]?.request_hash===requestHash,'A tentativa pertence a outro carrinho.',409);return existing.rows[0].checkout_batch_id;}
   await c.query('SELECT pg_advisory_xact_lock_shared(8033340)');
-  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.category_id,p.name,s.integration_provider,yr.external_sku AS source_sku ${CATALOG_FROM} LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id LEFT JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL)) AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s`,[ids]);
+  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,${CAMPAIGN_MARGIN_EXCEPTION} AS christmas_margin_exception,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.category_id,p.name,s.integration_provider,yr.external_sku AS source_sku ${CATALOG_FROM} LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id LEFT JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL)) AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s`,[ids]);
   const conventional=[...grouped.values()].filter(g=>g.integration_provider!=='youdraw').map(g=>g.supplier_id);
   if(conventional.length){const owners=await c.query("SELECT su.id FROM suppliers s JOIN users su ON su.id=s.user_id WHERE s.id=ANY($1::uuid[]) AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL FOR SHARE OF su",[conventional]);ensure(owners.rowCount===conventional.length,'Fornecedor indisponível.',409);}
   ensure(validateReservedQuote(list,locked.rows),'Produto, preço, custo ou disponibilidade mudou. Atualize a cotação antes de pagar.',409);
   for(const g of list.filter(isSneckers)){const current=await acquisitionTerms((q,p)=>c.query(q,p),g.items,{lock:true});ensure(JSON.stringify(current)===JSON.stringify(g.items[0].superfrete.terms),'Prazo de aquisição alterado. Atualize a cotação.',409);}
-  const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))&&i.sneckers_watch===isSneckersWatch(fresh.get(i.variant_id))),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
+  const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))&&i.sneckers_watch===isSneckersWatch(fresh.get(i.variant_id))&&Boolean(i.christmas_margin_exception)===Boolean(fresh.get(i.variant_id)?.christmas_margin_exception)),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
   for(const item of quote.items)quantities.set(item.variant_id,(quantities.get(item.variant_id)||0)+item.qty);
   for(const [id,n] of quantities){
    const v=fresh.get(id);ensure(v?.supplier_available&&v.active,'Produto indisponivel.',409);
