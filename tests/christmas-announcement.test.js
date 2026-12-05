@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {THEMES} from '../lib/campaigns.mjs';
+test('Natal: frase autorizada e gradiente da marca apenas na faixa natalina',()=>{assert.equal(THEMES.natal.headline,'O presente perfeito para quem você ama está aqui — e o seu também!');assert.match(readFileSync('public/vellor-campaigns.css','utf8'),/html\[data-season="natal"\] #vellor-campaign-announcement,\.campaign-announcement\[data-season="natal"\]\{background:var\(--vll-brand-gradient\)\}/)});

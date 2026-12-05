@@ -158,3 +158,6 @@ html[data-season] .brand-top,html[data-season] .vll-brand-top{background-image:v
 .vll-christmas-logo-decoration[data-snow-ready]{opacity:1}
 @keyframes vll-christmas-header-snow{0%{transform:translate(0,-8px);opacity:0}12%{opacity:.76}80%{opacity:.62}100%{transform:translate(var(--flake-drift),145px);opacity:0}}
 @media(max-width:760px){.vll-christmas-snow i:nth-child(n+19){display:none}}
+
+/* Natal: the announcement shares the exact institutional header gradient. */
+html[data-season="natal"] #vellor-campaign-announcement,.campaign-announcement[data-season="natal"]{background:var(--vll-brand-gradient)}
