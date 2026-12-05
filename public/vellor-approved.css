@@ -488,3 +488,4 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 
 /* Cor dos textos dos anúncios: somente os cards da vitrine. */
 .vellor-product-grid>.card .card-meta :is(.card-category,.card-name,.card-variants,.card-price,.card-action,.campaign-original-price,.campaign-pix-price,.affiliate-price){color:#000}
+.campaign-sale-price,.vellor-product-grid>.card .card-meta .campaign-pix-price{color:#176347}
