@@ -12,8 +12,8 @@ const dir=mkdtempSync(join(tmpdir(),'vellor-arte-'));
 let browser;
 try{
  const i=spawnSync('npm',['install','--prefix',dir,'--no-audit','--no-fund','--no-save','--package-lock=false','playwright-core@1.49.1','@sparticuz/chromium@131.0.1','@fontsource/montserrat@5.2.8','@fontsource/road-rage@5.2.7'],{stdio:'inherit',timeout:180000});if(i.status!==0)throw Error('Render dependencies failed');
- const req=createRequire(join(dir,'qa.cjs'));const {chromium}=req('playwright-core'),binary=req('@sparticuz/chromium');
  process.env.AWS_EXECUTION_ENV='AWS_Lambda_nodejs20.x';
+ const req=createRequire(join(dir,'qa.cjs'));const {chromium}=req('playwright-core'),binary=req('@sparticuz/chromium');
  const assets=new Map();
  const fontCSS=[];
  for(const [pkg,weight,style] of [['montserrat',600,'normal'],['montserrat',700,'italic'],['montserrat',800,'normal'],['montserrat',900,'normal'],['montserrat',900,'italic'],['road-rage',400,'normal']]){
