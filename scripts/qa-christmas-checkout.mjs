@@ -23,12 +23,14 @@ try{
  const byCode=new Map(rows.map(v=>[v.product_code,v])),bySku=new Map(rows.map(v=>[v.sku,v]));
  const item=(code,qty=1)=>{const v=byCode.get(code);assert.ok(v,code);return {sku:v.sku,size:v.sizes[0]||'',qty}};
  const address={cep:'20040002'};
+ const simulatedYouDraw={shippingQuote:async(postalCode,items)=>{assert.ok(items.length&&items.every(i=>typeof i.sku==='string'&&i.quantity>0));const qty=items.reduce((n,i)=>n+i.quantity,0);return {data:{currency:'BRL',amount_cents:1600+400*(qty-1),delivery_days:5,destination:{postal_code:postalCode.replace(/-/g,'')}}};}};
+ console.log('[natal.checkout.qa] YouDraw=simulated freight fixture; SuperFrete=real quotes; no payments or writes');
  async function check(name,items,merch,expectedPix=null){
   try{
-   const q=await quoteCart(items,'',{address,query,shippingService:3,includeInternal:true});
+   const q=await quoteCart(items,'',{address,query,providerClient:simulatedYouDraw,shippingService:3,includeInternal:true});
    // If service 3 is unavailable at this CEP use the cheapest quoted service.
    const picked=q.shipping_options?.options?.find(v=>v.shipping_cents===0);
-   const quote=picked&&q.shipping_options.selected!==picked.service_id?await quoteCart(items,'',{address,query,shippingService:picked.service_id,includeInternal:true}):q;
+   const quote=picked&&q.shipping_options.selected!==picked.service_id?await quoteCart(items,'',{address,query,providerClient:simulatedYouDraw,shippingService:picked.service_id,includeInternal:true}):q;
    assert.equal(quote.subtotal_cents-quote.discount_cents,merch,'merchandise amount');
    assert.equal(quote.total_cents,merch+quote.shipping_cents,'cart total');
    const groups=new Map();
