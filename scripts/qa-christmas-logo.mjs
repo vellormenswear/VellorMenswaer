@@ -19,7 +19,7 @@ try{
    await route.continue();
   });
   const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(origin);
-  await page.locator('.site-header .vellor-fixed-logo').waitFor();await page.waitForFunction(()=>document.querySelector('.vellor-fixed-logo').complete&&document.querySelector('.vellor-fixed-logo').naturalWidth>0);
+  await page.locator('.site-header .vellor-fixed-logo').waitFor();for(let i=0;i<40;i++){if(await page.locator('.vellor-fixed-logo').evaluate(img=>img.complete&&img.naturalWidth>0))break;if(i===39)throw Error('original logo did not load');await page.waitForTimeout(250)}
   await page.waitForTimeout(450);
   const geometry=()=>page.evaluate(()=>Array.from(document.querySelectorAll('.site-header,.site-header .brand,.site-header .brand img,.site-header .hd-left,.site-header .hd-right,.site-header .hd-right button,.site-header .hd-right a')).map(x=>{const r=x.getBoundingClientRect();return {tag:x.tagName,src:x.getAttribute('src'),rect:[r.x,r.y,r.width,r.height],color:getComputedStyle(x).color,transform:getComputedStyle(x).transform}}));
   const before=await geometry();
@@ -31,7 +31,7 @@ try{
   assert.ok(info.white>500&&info.ratio<.08,'snow caps absent or excessive '+JSON.stringify(info));assert.ok(info.green>100&&info.red>50,'holly absent');assert.equal(info.animation,'vll-christmas-header-snow');assert.equal(info.pointer,'none');assert.ok(info.contained);
   const snow=page.locator('.vll-christmas-snow i').first();const start=await snow.evaluate(x=>getComputedStyle(x).transform);await page.waitForTimeout(300);assert.notEqual(await snow.evaluate(x=>getComputedStyle(x).transform),start);
   assert.ok(await page.getByRole('button',{name:'Abrir carrinho'}).isEnabled());await page.getByRole('button',{name:'Abrir carrinho'}).click();await page.locator('#cart-page:not([hidden])').waitFor({timeout:10000});
-  theme='reveillon';rev++;await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await page.waitForFunction(()=>!document.querySelector('.vll-christmas-decoration'));
+  theme='reveillon';rev++;await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await page.locator('.vll-christmas-decoration').waitFor({state:'detached',timeout:20000});
   assert.deepEqual(await geometry(),before);
   console.log('[natal.logo.qa] PASS '+width+'px '+JSON.stringify(info)+' original asset, geometry, animated snow, cart, theme switch');
   assert.deepEqual(errors,[]);await ctx.close();await browser.close();browser=null;
