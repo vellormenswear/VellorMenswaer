@@ -33,7 +33,7 @@ try{
   assert.ok(info.white>500&&info.ratio<.08,'snow caps absent or excessive '+JSON.stringify(info));assert.ok(info.green>100&&info.red>50,'holly absent');assert.equal(info.animation,'vll-christmas-header-snow');assert.equal(info.pointer,'none');assert.ok(info.contained);
   const snow=page.locator('.vll-christmas-snow i').first();const start=await snow.evaluate(x=>getComputedStyle(x).transform);await page.waitForTimeout(300);assert.notEqual(await snow.evaluate(x=>getComputedStyle(x).transform),start);
   assert.ok(await page.getByRole('button',{name:'Abrir carrinho'}).isEnabled());await page.getByRole('button',{name:'Abrir carrinho'}).click();await page.locator('#cart-page:not([hidden])').waitFor({timeout:10000});
-  await page.locator('[data-vellor-action="cart-close"]').click();await page.locator('#cart-page').waitFor({state:'hidden'});theme='reveillon';rev++;await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await page.locator('.vll-christmas-decoration').waitFor({state:'detached',timeout:20000});
+  await page.getByRole('button',{name:'← Voltar à loja',exact:true}).click();await page.locator('#cart-page').waitFor({state:'hidden'});theme='reveillon';rev++;await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await page.locator('.vll-christmas-decoration').waitFor({state:'detached',timeout:20000});
   compare(await geometry(),'geometry after switching themes');
   console.log('[natal.logo.qa] PASS '+width+'px '+JSON.stringify(info)+' original asset, geometry, animated snow, cart, theme switch');
   assert.deepEqual(errors,[]);await ctx.close();await browser.close();browser=null;
