@@ -1,3 +1,4 @@
+import {isSneckersWatch} from '@/lib/superfrete-config.mjs';
 import {isSneckers,acquisitionTerms} from '@/lib/superfrete-checkout.mjs';
 import {applyProviderFreight} from '@/lib/youdraw-checkout.mjs';
 import {buildYouDrawOrder} from '@/lib/youdraw-fulfillment.mjs';
@@ -103,7 +104,7 @@ export async function POST(req,{params}){try{
  for(const item of quote.items){
   const v=byId.get(item.variant_id);
   ensure(v?.supplier_id&&v.status==='active'&&v.supplier_available&&Number.isSafeInteger(v.supplier_cost_cents)&&v.supplier_cost_cents>0,'Fornecedor sem cadastro ou produto indisponivel.',409);
-  ensure(item.affiliate_original===affiliateOriginal(v),'Elegibilidade do produto alterada. Atualize a cotação.',409);
+  ensure(item.affiliate_original===affiliateOriginal(v)&&item.sneckers_watch===isSneckersWatch(v),'Elegibilidade do produto alterada. Atualize a cotação.',409);
   const g=grouped.get(v.supplier_id)||{supplier_id:v.supplier_id,integration_provider:v.integration_provider,items:[],subtotal:0,cost:0};
   const yd=v.integration_provider==='youdraw',freight=quote._shipping_by_supplier[v.supplier_id];
   if(yd)ensure(v.source_sku&&v.source_sku===item.source_sku&&freight,'Cotação do frete alterada. Atualize a página.',409);
@@ -127,7 +128,7 @@ export async function POST(req,{params}){try{
   if(conventional.length){const owners=await c.query("SELECT su.id FROM suppliers s JOIN users su ON su.id=s.user_id WHERE s.id=ANY($1::uuid[]) AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL FOR SHARE OF su",[conventional]);ensure(owners.rowCount===conventional.length,'Fornecedor indisponível.',409);}
   ensure(validateReservedQuote(list,locked.rows),'Produto, preço, custo ou disponibilidade mudou. Atualize a cotação antes de pagar.',409);
   for(const g of list.filter(isSneckers)){const current=await acquisitionTerms((q,p)=>c.query(q,p),g.items,{lock:true});ensure(JSON.stringify(current)===JSON.stringify(g.items[0].superfrete.terms),'Prazo de aquisição alterado. Atualize a cotação.',409);}
-  const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
+  const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))&&i.sneckers_watch===isSneckersWatch(fresh.get(i.variant_id))),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
   for(const item of quote.items)quantities.set(item.variant_id,(quantities.get(item.variant_id)||0)+item.qty);
   for(const [id,n] of quantities){
    const v=fresh.get(id);ensure(v?.supplier_available&&v.active,'Produto indisponivel.',409);
