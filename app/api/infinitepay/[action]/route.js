@@ -6,7 +6,7 @@ import {recipientSnapshot} from '@/lib/address-recipient.mjs';
 import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,promoGroupSafe,CAMPAIGN_PIX_JOIN,CAMPAIGN_PIX_PRICE,pixPlan} from '@/lib/campaign-pricing.mjs';
 import {sql,transaction} from '@/lib/db';
 import {approvedAffiliate} from '@/lib/affiliate-service';
-import {affiliatePurchaseDiscount} from '@/lib/affiliate-rules.mjs';
+import {affiliateOriginal} from '@/lib/affiliate-rules.mjs';
 import {quoteCart,computeDiscount} from '@/lib/commerce';
 import {readQuantityRule,planQuantityDiscount,quantityPlanSignature} from '@/lib/quantity-discount.mjs';
 import {canPurchase} from '@/lib/purchase-role.mjs';
@@ -98,11 +98,12 @@ export async function POST(req,{params}){try{
  ensure(quote.total_cents===x.expected_total_cents,'O valor da compra mudou. Atualize a cotação antes de pagar.',409);
  ensure(quote.items.length&&quote.items.length<=60&&Number.isSafeInteger(quote.shipping_cents)&&quote.shipping_cents>=0,'Itens ou frete invalidos.',409);
  const ids=quote.items.map(i=>i.variant_id);
- const found=await sql('SELECT v.id,v.supplier_cost_cents,p.supplier_id,s.status,v.stock_mode,v.stock,v.supplier_available,v.preparation_days,v.delivery_days_min,v.delivery_days_max,s.integration_provider,yr.external_sku AS source_sku FROM product_variants v JOIN products p ON p.id=v.product_id JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id WHERE v.id=ANY($1::uuid[])',[ids]);
+ const found=await sql('SELECT v.id,v.supplier_cost_cents,p.supplier_id,p.category_id,s.status,v.stock_mode,v.stock,v.supplier_available,v.preparation_days,v.delivery_days_min,v.delivery_days_max,s.integration_provider,yr.external_sku AS source_sku FROM product_variants v JOIN products p ON p.id=v.product_id JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id WHERE v.id=ANY($1::uuid[])',[ids]);
  const byId=new Map(found.rows.map(v=>[v.id,v]));const grouped=new Map();
  for(const item of quote.items){
   const v=byId.get(item.variant_id);
   ensure(v?.supplier_id&&v.status==='active'&&v.supplier_available&&Number.isSafeInteger(v.supplier_cost_cents)&&v.supplier_cost_cents>0,'Fornecedor sem cadastro ou produto indisponivel.',409);
+  ensure(item.affiliate_original===affiliateOriginal(v),'Elegibilidade do produto alterada. Atualize a cotação.',409);
   const g=grouped.get(v.supplier_id)||{supplier_id:v.supplier_id,integration_provider:v.integration_provider,items:[],subtotal:0,cost:0};
   const yd=v.integration_provider==='youdraw',freight=quote._shipping_by_supplier[v.supplier_id];
   if(yd)ensure(v.source_sku&&v.source_sku===item.source_sku&&freight,'Cotação do frete alterada. Atualize a página.',409);
@@ -110,7 +111,7 @@ export async function POST(req,{params}){try{
   g.items.push({...item,...(isSneckers(g)?{superfrete:freight.superfrete}:{}),cost_cents:v.supplier_cost_cents,stock_mode:'availability',preparation_days:yd?null:v.preparation_days||2,delivery_days_min:yd?freight.delivery_days:v.delivery_days_min||5,delivery_days_max:yd?freight.delivery_days:v.delivery_days_max||15});
   g.subtotal+=item.line_cents;g.cost+=v.supplier_cost_cents*item.qty;grouped.set(v.supplier_id,g);
  }
- const basePlan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,quote._affiliate_approved?affiliatePurchaseDiscount(quote.subtotal_cents):computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate));
+ const basePlan=planQuantityDiscount([...grouped.values()],quote._quantity_rule,computeDiscount(quote.subtotal_cents,quote._coupon_candidate),Boolean(quote._coupon_candidate),{affiliatePurchase:quote._affiliate_approved});
  const plan=applyProviderFreight(basePlan,quote._shipping_by_supplier);
  const list=plan.groups;
  ensure(plan.discount_cents===quote.discount_cents&&plan.pix_total_cents===quote.pix_total_cents,'Desconto alterado. Atualize a cotação.',409);
@@ -121,12 +122,12 @@ export async function POST(req,{params}){try{
   const attempt=await c.query('INSERT INTO checkout_attempts(customer_id,idempotency_key,checkout_batch_id,request_hash) VALUES($1,$2,$3,$4) ON CONFLICT(customer_id,idempotency_key) DO NOTHING RETURNING checkout_batch_id',[u.id,x.idempotency_key,batch,requestHash]);
   if(!attempt.rowCount){const existing=await c.query('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);ensure(existing.rows[0]?.request_hash===requestHash,'A tentativa pertence a outro carrinho.',409);return existing.rows[0].checkout_batch_id;}
   await c.query('SELECT pg_advisory_xact_lock_shared(8033340)');
-  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.name,s.integration_provider,yr.external_sku AS source_sku ${CATALOG_FROM} LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id LEFT JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL)) AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s`,[ids]);
+  const locked=await c.query(`SELECT v.id,p.id AS product_id,v.sku,v.label,v.sizes,(${CAMPAIGN_PRICE}) AS price_cents,(${CAMPAIGN_PIX_PRICE}) AS pix_unit_cents,v.supplier_cost_cents,v.stock,v.stock_mode,v.supplier_available,v.active,v.preparation_days,v.delivery_days_min,v.delivery_days_max,p.supplier_id,p.category_id,p.name,s.integration_provider,yr.external_sku AS source_sku ${CATALOG_FROM} LEFT JOIN youdraw_variant_refs yr ON yr.variant_id=v.id LEFT JOIN users su ON su.id=s.user_id ${CAMPAIGN_JOIN} ${CAMPAIGN_PIX_JOIN} WHERE ${CATALOG_WHERE} AND (s.integration_provider='youdraw' OR (su.id IS NOT NULL AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL)) AND v.id=ANY($1::uuid[]) ORDER BY v.id FOR UPDATE OF v FOR SHARE OF p,s`,[ids]);
   const conventional=[...grouped.values()].filter(g=>g.integration_provider!=='youdraw').map(g=>g.supplier_id);
   if(conventional.length){const owners=await c.query("SELECT su.id FROM suppliers s JOIN users su ON su.id=s.user_id WHERE s.id=ANY($1::uuid[]) AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL FOR SHARE OF su",[conventional]);ensure(owners.rowCount===conventional.length,'Fornecedor indisponível.',409);}
   ensure(validateReservedQuote(list,locked.rows),'Produto, preço, custo ou disponibilidade mudou. Atualize a cotação antes de pagar.',409);
   for(const g of list.filter(isSneckers)){const current=await acquisitionTerms((q,p)=>c.query(q,p),g.items,{lock:true});ensure(JSON.stringify(current)===JSON.stringify(g.items[0].superfrete.terms),'Prazo de aquisição alterado. Atualize a cotação.',409);}
-  const fresh=new Map(locked.rows.map(v=>[v.id,v]));const quantities=new Map();
+  const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
   for(const item of quote.items)quantities.set(item.variant_id,(quantities.get(item.variant_id)||0)+item.qty);
   for(const [id,n] of quantities){
    const v=fresh.get(id);ensure(v?.supplier_available&&v.active,'Produto indisponivel.',409);
@@ -143,7 +144,7 @@ export async function POST(req,{params}){try{
   const liveAffiliate=await approvedAffiliate(u.id,(q,p)=>c.query(q,p),{lock:true});ensure(liveAffiliate===quote._affiliate_approved,'Desconto alterado. Atualize a cotação.',409);
   const liveAffiliateCoupon=coupon?Boolean((await c.query("SELECT 1 FROM affiliate_accounts WHERE coupon_id=$1 AND status='approved'",[coupon.id])).rowCount):false;ensure(liveAffiliateCoupon===quote._affiliate_coupon,'Cupom alterado. Atualize a cotação.',409);
   const liveRule=await readQuantityRule((q,p)=>c.query(q,p));const freshRule=liveAffiliate||liveAffiliateCoupon?{...liveRule,enabled:false}:liveRule;
-  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,liveAffiliate?affiliatePurchaseDiscount(quote.subtotal_cents):computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon));
+  const freshPlan=planQuantityDiscount([...grouped.values()],freshRule,computeDiscount(quote.subtotal_cents,coupon),Boolean(coupon),{affiliatePurchase:liveAffiliate});
   ensure(quantityPlanSignature(basePlan)===quantityPlanSignature(freshPlan),'Desconto alterado. Atualize a cotação.',409);
   await c.query('INSERT INTO youdraw_recipient_documents(address_id,recipient_name,cpf) VALUES($1,$2,$3) ON CONFLICT(address_id) DO UPDATE SET recipient_name=EXCLUDED.recipient_name,cpf=EXCLUDED.cpf,updated_at=now()',[recipient.id,recipient.recipient,recipientCpf]);
   for(const g of list){

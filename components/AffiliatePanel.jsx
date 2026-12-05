@@ -2,7 +2,7 @@
 import {useEffect,useState,useRef} from 'react';
 const money=c=>Number((c||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const date=v=>v?new Date(v).toLocaleDateString('pt-BR'):'—';
-const labels={awaiting_delivery:'Aguardando entrega',waiting:'Aguardando prazo',available:'Disponível para pagamento',paid:'Paga',canceled:'Cancelada',return_review:'Devolução em análise'};
+const labels={not_eligible:'Sem comissão',awaiting_delivery:'Aguardando entrega',waiting:'Aguardando prazo',available:'Disponível para pagamento',paid:'Paga',canceled:'Cancelada',return_review:'Devolução em análise'};
 async function api(action,data){const r=await fetch('/api/affiliates/'+action,{cache:'no-store',...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Falha na solicitação.');return j}
 export default function AffiliatePanel({admin=false,refreshToken=0,view='cupons'}){const [data,setData]=useState(null),[notice,setNotice]=useState(''),[invite,setInvite]=useState(''),[owner,setOwner]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false);
  async function load(){try{setData(await api(admin?'admin':'mine'))}catch(e){setNotice(e.message)}}
