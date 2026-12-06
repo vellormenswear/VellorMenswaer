@@ -145,7 +145,7 @@ vellor-seasonal-scene.campaign-ornament{width:150px;width:min(var(--scene-target
 .campaign-fallback-particle.bat{background:#141019;width:15px;height:7px;clip-path:polygon(0 0,25% 20%,40% 45%,50% 0,60% 45%,75% 20%,100% 0,83% 100%,64% 65%,50% 100%,36% 65%,17% 100%);animation:vll-fallback-bat 5s ease-in-out infinite!important}
 @keyframes vll-fallback-fall{0%{transform:translate(-6px,-12px) rotate(0);opacity:0}15%{opacity:.8}85%{opacity:.75}100%{transform:translate(8px,120px) rotate(170deg);opacity:0}}
 @keyframes vll-fallback-bat{0%{transform:translate(-40px,25px);opacity:0}20%{opacity:.9}40%{transform:translate(0,12px) scaleY(.5)}60%{transform:translate(25px,23px)}100%{transform:translate(100px,3px) scaleY(.5);opacity:0}}
-.campaign-pix-price{display:block;color:#176347;font-size:.92rem;font-weight:600;line-height:1.35;margin:5px 0 2px}.detail-info .campaign-pix-price{font-size:1.08rem;margin:5px 0 12px}
+.campaign-pix-price{display:block;color:#16A34A;font-size:.92rem;font-weight:600;line-height:1.35;margin:5px 0 2px}.detail-info .campaign-pix-price{font-size:1.08rem;margin:5px 0 12px}
 
 /* Faixas institucionais acompanham a campanha sem alterar o desenho padrão. */
 html[data-season] .brand-top,html[data-season] .vll-brand-top{background-image:var(--vll-brand-gradient)}
