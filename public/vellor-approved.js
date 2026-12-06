@@ -3,6 +3,7 @@ const tr=(stage,meta)=>window.VellorTrace?.event(stage,meta||{});
 const ts=(stage,meta)=>window.VellorTrace?.success(stage,meta||{});
 const te=(stage,code,message,meta)=>window.VellorTrace?.error(stage,code,message,meta||{});
 const tid=()=>window.VellorTrace?.id||null;
+const seoLandingPath=location.pathname,seoLandingTitle=document.title;
 let categoryTree=DEFAULT_CATEGORY_TREE,categoryTreeReady=false;
 const routeSlug=location.pathname.match(/^\/([a-z0-9-]+)\/?$/)?.[1]||null;
 const department=['masculino','feminino'].includes(new URLSearchParams(location.search).get('departamento'))?new URLSearchParams(location.search).get('departamento'):null;
@@ -140,7 +141,7 @@ function renderDiscovery(){
  document.querySelector('#colecao h1').textContent=selectedStyle?(FASHION_STYLES.find(([id])=>id===selectedStyle)?.[1]||'Produtos'):pageParent?(leaf?.name||parent?.name||'Produtos'):'Produtos';
  if(invalid)document.getElementById('vellor-subcategory-title').textContent='Categoria não encontrada';
  const name=department==='masculino'?'VELLOR Menswear':department==='feminino'?'VELLOR Woman Wear':'VellorWear';
- if(pageParent)document.title=(leaf?.name||parent?.name||'Categoria')+' — '+name;else document.title=name+' — Moda Masculina e Feminina';
+ if(location.pathname===seoLandingPath&&document.querySelector('link[rel="canonical"]'))document.title=seoLandingTitle;else if(pageParent)document.title=(leaf?.name||parent?.name||'Categoria')+' — '+name;else document.title=name+' — Moda Masculina e Feminina';
 }
 function focusSearch(){if(location.hash==='#carrinho'){location.hash='busca';}document.getElementById('search').focus();}
 /* Busca por categoria: termo completo (singular/plural, com ou sem acento)
