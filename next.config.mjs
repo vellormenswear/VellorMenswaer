@@ -2,6 +2,7 @@
 const nextConfig={
   reactStrictMode:true,
   poweredByHeader:false,
+  outputFileTracingIncludes:{'/produto/**/*':['./public/vitrine.html']},
   async redirects(){return [
     {source:'/vitrine.html',destination:'/',permanent:true},
     {source:'/categorias/:categoria/todos',destination:'/:categoria',permanent:true},
