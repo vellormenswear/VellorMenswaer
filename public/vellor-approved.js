@@ -183,7 +183,7 @@ function promotionSavingsLabel(v){
  if(Number.isFinite(pix)&&pix>=0&&pix<price){const pct=Math.floor(100*(Math.round(price*100)-Math.round(pix*100))/Math.round(price*100));if(pct>0)labels.push(pct+'% de desconto no Pix');}
  return labels.map(label=>'<span class="vellor-promotion-saving">'+htmlEsc(label)+'</span>').join('');
 }
-function variantMatchesFilters(v,color,size,max){return available(v)&&(!promotionView||hasPublicPromotion(v))&&(!color||normalize(v.variant).includes(color))&&(!size||sizesFor(v).includes(size))&&(!max||(promotionView?promotionPrice(v):v.price_brl)<=Number(max))}
+function variantMatchesFilters(v,color,size,max){return available(v)&&(!color||normalize(v.variant).includes(color))&&(!size||sizesFor(v).includes(size))&&(!max||v.price_brl<=Number(max))}
 function modelsSorted(){
  const max=document.getElementById('max-price').value,search=normalize(document.getElementById('search').value).trim(),color=normalize(document.getElementById('color').value),size=document.getElementById('size').value,searchCategory=categoryForSearch(search),sort=document.getElementById('sort').value;
  const entries=[],promoRoot=promotionView&&promotionRoots().some(c=>c.slug===promotionCategory)?promotionCategory:null;
@@ -191,10 +191,10 @@ function modelsSorted(){
   if(!departmentMatches(p))continue;
   if(promoRoot&&!matchesCategory(p,promoRoot))continue;
   if(selectedStyle&&!styleMatches(p,selectedStyle))continue;
-  if(!matchesCategory(p,active)||(searchCategory&&!matchesCategory(p,searchCategory)))continue;
+  if(!matchesCategory(p,searchCategory||active))continue;
   const all=groupFor(p);
   if(!productMatchesSearch(p,all,search))continue;
-  const matching=all.filter(v=>variantMatchesFilters(v,color,size,max));
+  const matching=all.filter(v=>promotionView?hasPublicPromotion(v)&&variantMatchesFilters(v,color,size,'')&&(!max||promotionPrice(v)<=Number(max)):variantMatchesFilters(v,color,size,max));
   if(!matching.length)continue;
   const display=promotionView?matching.reduce((best,v)=>promotionPrice(v)<promotionPrice(best)?v:best):null;
   const low=display?display.price_brl:matching.reduce((n,v)=>Math.min(n,v.price_brl),Infinity);
