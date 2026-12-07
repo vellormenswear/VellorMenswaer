@@ -14,7 +14,7 @@ function applyDepartmentTheme(value){
 }
 function bindDepartmentTheme(){
  const deps=document.getElementById('vellor-departments'),nav=document.getElementById('vellor-root-nav');
- const links=[...deps.querySelectorAll('a')],inside=el=>!!el&&(deps.contains(el)||nav.contains(el));
+ const links=[...deps.querySelectorAll('a[data-department]')],inside=el=>!!el&&(deps.contains(el)||nav.contains(el));
  const change=value=>{const next=['masculino','feminino'].includes(value)?value:null;if(menuDepartment!==next){menuDepartment=next;setCategoryMenu(null)}applyDepartmentTheme(next||department||'todos');renderDiscovery();};
  const close=()=>{links.forEach(a=>delete a.dataset.touchOpened);change(null)};
  const leave=e=>{if(e.pointerType!=='touch'&&!inside(e.relatedTarget))close()};
@@ -36,7 +36,9 @@ let menuDepartment=null;
 const styleMatches=(p,id)=>Array.isArray(p.fashion_styles)&&p.fashion_styles.includes(id);
 const departmentSuffix=department?'?departamento='+department:'';
 const departmentMatches=p=>!department||p.department===department;
-const fullCatalog=routeSlug==='produtos'||new URLSearchParams(location.search).get('catalogo')==='1';
+const promotionView=routeSlug==='promocoes';
+const promotionCategory=new URLSearchParams(location.search).get('categoria')||'';
+const fullCatalog=promotionView||routeSlug==='produtos'||new URLSearchParams(location.search).get('catalogo')==='1';
 let pageParent=null,pageLeaf=null;
 function resolveCategoryRoute(){
  const entry=categoryTree.find(c=>c.slug===routeSlug);
@@ -102,7 +104,8 @@ function setCategoryMenu(slug){
  openCategory=slug;
  document.querySelectorAll('#vellor-category-rail .vellor-menu-item').forEach(item=>{
   const on=item.dataset.category===slug;
-  item.querySelector('button').setAttribute('aria-expanded',String(on));
+  item.classList.toggle('is-open',on);
+  item.querySelector('.vellor-menu-toggle').setAttribute('aria-expanded',String(on));
   item.querySelector('.vellor-mega-menu').hidden=!on;
  });
 }
@@ -111,9 +114,9 @@ function bindCategoryMenu(){
  if(nav.dataset.bound)return;nav.dataset.bound='1';
  nav.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse'||!matchMedia('(hover: hover) and (pointer: fine)').matches)return;const item=e.target.closest('.vellor-menu-item');if(item)setCategoryMenu(item.dataset.category);});
  nav.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&!nav.contains(document.activeElement))setCategoryMenu(null)});
- nav.addEventListener('click',e=>{const button=e.target.closest('.vellor-menu-trigger');if(!button)return;const slug=button.closest('.vellor-menu-item').dataset.category;setCategoryMenu(openCategory===slug?null:slug)});
+ nav.addEventListener('click',e=>{const button=e.target.closest('.vellor-menu-toggle');if(!button)return;const slug=button.closest('.vellor-menu-item').dataset.category;setCategoryMenu(openCategory===slug?null:slug)});
  nav.addEventListener('focusout',e=>{if(!nav.contains(e.relatedTarget))setCategoryMenu(null)});
- nav.addEventListener('keydown',e=>{if(e.key==='Escape'){const trigger=nav.querySelector('.vellor-menu-trigger[aria-expanded="true"]');setCategoryMenu(null);trigger?.focus({preventScroll:true});e.preventDefault();}});
+ nav.addEventListener('keydown',e=>{if(e.key==='Escape'&&openCategory){const trigger=nav.querySelector('.vellor-menu-toggle[aria-expanded="true"]');setCategoryMenu(null);trigger?.focus({preventScroll:true});e.preventDefault();e.stopPropagation();}});
  document.addEventListener('pointerdown',e=>{if(!nav.contains(e.target))setCategoryMenu(null)});
 }
 function renderDiscovery(){
@@ -127,11 +130,11 @@ function renderDiscovery(){
   const children=categoryTree.filter(c=>c.parent_slug===root.slug&&visible(c));
   const id='vellor-menu-'+i,selected=pageParent===root.slug&&department===menuDepartment;
   const styleLinks=root.slug==='vestuario'?FASHION_STYLES.filter(([id])=>valid.some(p=>matchesCategory(p,root.slug)&&styleMatches(p,id))).map(([id,label])=>`<a href="${htmlEsc(styleUrl(id,menuDepartment))}">${htmlEsc(label)}</a>`).join(''):'';
-  return `<li class="vellor-menu-item" data-category="${htmlEsc(root.slug)}"><button type="button" class="vellor-menu-trigger ${selected?'active':''}" aria-expanded="false" aria-controls="${id}">${htmlEsc(root.name)}</button><div class="vellor-mega-menu" id="${id}" hidden><div class="vellor-mega-inner"><div class="vellor-mega-label">${htmlEsc(root.name)}${styleLinks?`<div class="vellor-style-links">${styleLinks}</div>`:""}</div><div class="vellor-mega-links">${children.map(c=>`<a href="${htmlEsc(categoryUrl(root.slug,c.slug,menuDepartment))}">${htmlEsc(c.name)}</a>`).join('')}<a class="vellor-menu-all" href="${htmlEsc(categoryUrl(root.slug,'todos',menuDepartment))}">Ver tudo <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></div></div></div></li>`;
+  return `<li class="vellor-menu-item" data-category="${htmlEsc(root.slug)}"><a class="vellor-menu-trigger ${selected?'active':''}" href="${htmlEsc(categoryUrl(root.slug,'todos',menuDepartment))}"${selected&&!pageLeaf&&!selectedStyle?' aria-current="page"':''}>${htmlEsc(root.name)}</a><button type="button" class="vellor-menu-toggle" aria-label="Subcategorias de ${htmlEsc(root.name)}" aria-expanded="false" aria-controls="${id}"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button><div class="vellor-mega-menu" id="${id}" hidden><div class="vellor-mega-inner"><div class="vellor-mega-label">${htmlEsc(root.name)}${styleLinks?`<div class="vellor-style-links">${styleLinks}</div>`:""}</div><div class="vellor-mega-links">${children.map(c=>`<a href="${htmlEsc(categoryUrl(root.slug,c.slug,menuDepartment))}">${htmlEsc(c.name)}</a>`).join('')}<a class="vellor-menu-all" href="${htmlEsc(categoryUrl(root.slug,'todos',menuDepartment))}">Ver tudo <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="m9 5 7 7-7 7"/></svg></a></div></div></div></li>`;
  }).join('');
  if(categories.dataset.markup!==markup){categories.innerHTML=markup;categories.dataset.markup=markup;setCategoryMenu(openCategory&&roots.some(c=>c.slug===openCategory&&visible(c))?openCategory:null);}
  bindCategoryMenu();
- nav.hidden=isCart||!menuDepartment||!markup;document.getElementById('vellor-departments').hidden=isCart;document.querySelectorAll('#vellor-departments a').forEach(a=>{if(a.dataset.department===(department||'todos'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('vellor-all-products').href='/produtos'+departmentSuffix;if(isCart)setCategoryMenu(null);
+ nav.hidden=isCart||!menuDepartment||!markup;document.getElementById('vellor-departments').hidden=isCart;document.querySelectorAll('#vellor-departments a').forEach(a=>{if(promotionView?a.hasAttribute('data-promotion-link'):a.dataset.department===(department||'todos'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});document.getElementById('vellor-all-products').href='/produtos'+departmentSuffix;if(isCart)setCategoryMenu(null);
  panel.hidden=isCart||!invalid;
  document.getElementById('catalog-page').hidden=isCart||invalid;
  document.getElementById('vellor-category-breadcrumb').hidden=!pageParent||isCart;
@@ -140,7 +143,7 @@ function renderDiscovery(){
  document.querySelector('#colecao h1').textContent=selectedStyle?(FASHION_STYLES.find(([id])=>id===selectedStyle)?.[1]||'Produtos'):pageParent?(leaf?.name||parent?.name||'Produtos'):'Produtos';
  if(invalid)document.getElementById('vellor-subcategory-title').textContent='Categoria não encontrada';
  const name=department==='masculino'?'VELLOR Menswear':department==='feminino'?'VELLOR Woman Wear':'VellorWear';
- if(pageParent)document.title=(leaf?.name||parent?.name||'Categoria')+' — '+name;else document.title=name+' — Moda Masculina e Feminina';
+ if(promotionView)document.title='Promoções — VellorWear';else if(pageParent)document.title=(leaf?.name||parent?.name||'Categoria')+' — '+name;else document.title=name+' — Moda Masculina e Feminina';
 }
 function focusSearch(){if(location.hash==='#carrinho'){location.hash='busca';}document.getElementById('search').focus();}
 /* Busca por categoria: termo completo (singular/plural, com ou sem acento)
@@ -157,22 +160,45 @@ function productMatchesSearch(p,all,search){
  if(category)return matchesCategory(p,category);
  return normalize(p.name+' '+p.category+' '+(p.parent_category||'')+' '+all.map(x=>x.variant+' '+x.sku).join(' ')).includes(search);
 }
-function variantMatchesFilters(v,color,size,max){return available(v)&&(!color||normalize(v.variant).includes(color))&&(!size||sizesFor(v).includes(size))&&(!max||v.price_brl<=Number(max))}
+// Promotions use only actual public prices already validated by the catalog API.
+function hasPublicPromotion(v){
+ return available(v)&&((Number.isFinite(v.regular_price_brl)&&v.regular_price_brl>v.price_brl&&Number(v.promotion_discount_cents)>0)||(Number.isFinite(v.pix_price_brl)&&v.pix_price_brl>=0&&v.pix_price_brl<v.price_brl));
+}
+function promotionPrice(v){return Number.isFinite(v.pix_price_brl)&&v.pix_price_brl>=0&&v.pix_price_brl<v.price_brl?v.pix_price_brl:v.price_brl}
+function promotionRoots(){return categoryTree.filter(c=>!c.parent_slug&&models.some(p=>departmentMatches(p)&&matchesCategory(p,c.slug)&&groupFor(p).some(hasPublicPromotion)))}
+function renderPromotionCategories(){
+ const nav=document.getElementById('vellor-promotion-categories');if(!nav)return;
+ nav.hidden=!promotionView;if(!promotionView)return;
+ const roots=promotionRoots(),current=roots.some(c=>c.slug===promotionCategory)?promotionCategory:'';
+ const url=slug=>{const params=new URLSearchParams();if(department)params.set('departamento',department);if(slug)params.set('categoria',slug);return '/promocoes'+(params.size?'?'+params.toString():'')};
+ const markup=roots.length?[{slug:'',name:'Todas'},...roots].map(c=>`<a href="${htmlEsc(url(c.slug))}"${current===c.slug?' aria-current="page"':''}>${htmlEsc(c.name)}</a>`).join(''):'';
+ if(nav.dataset.markup!==markup){nav.innerHTML=markup;nav.dataset.markup=markup;}nav.hidden=!markup;
+}
+function promotionSavingsLabel(v){
+ const regular=v.regular_price_brl,price=v.price_brl,pix=v.pix_price_brl;
+ const labels=[];
+ if(Number.isFinite(regular)&&regular>price&&Number(v.promotion_discount_cents)>0){const pct=Math.floor(100*(Math.round(regular*100)-Math.round(price*100))/Math.round(regular*100));if(pct>0)labels.push(pct+'% de desconto');}
+ if(Number.isFinite(pix)&&pix>=0&&pix<price){const pct=Math.floor(100*(Math.round(price*100)-Math.round(pix*100))/Math.round(price*100));if(pct>0)labels.push(pct+'% de desconto no Pix');}
+ return labels.map(label=>'<span class="vellor-promotion-saving">'+htmlEsc(label)+'</span>').join('');
+}
+function variantMatchesFilters(v,color,size,max){return available(v)&&(!promotionView||hasPublicPromotion(v))&&(!color||normalize(v.variant).includes(color))&&(!size||sizesFor(v).includes(size))&&(!max||(promotionView?promotionPrice(v):v.price_brl)<=Number(max))}
 function modelsSorted(){
  const max=document.getElementById('max-price').value,search=normalize(document.getElementById('search').value).trim(),color=normalize(document.getElementById('color').value),size=document.getElementById('size').value,searchCategory=categoryForSearch(search),sort=document.getElementById('sort').value;
- const entries=[];
+ const entries=[],promoRoot=promotionView&&promotionRoots().some(c=>c.slug===promotionCategory)?promotionCategory:null;
  for(const p of models){
   if(!departmentMatches(p))continue;
+  if(promoRoot&&!matchesCategory(p,promoRoot))continue;
   if(selectedStyle&&!styleMatches(p,selectedStyle))continue;
   if(!matchesCategory(p,searchCategory||active))continue;
   const all=groupFor(p);
   if(!productMatchesSearch(p,all,search))continue;
   const matching=all.filter(v=>variantMatchesFilters(v,color,size,max));
   if(!matching.length)continue;
-  const low=matching.reduce((n,v)=>Math.min(n,v.price_brl),Infinity);
-  entries.push({...p,matching,low});
+  const display=promotionView?matching.reduce((best,v)=>promotionPrice(v)<promotionPrice(best)?v:best):null;
+  const low=display?display.price_brl:matching.reduce((n,v)=>Math.min(n,v.price_brl),Infinity);
+  entries.push({...p,matching,low,sortPrice:display?promotionPrice(display):low,displaySku:display?.sku});
  }
- if(sort==='low')entries.sort((p,q)=>p.low-q.low);else if(sort==='high')entries.sort((p,q)=>q.low-p.low);else if(sort==='az')entries.sort((p,q)=>p.name.localeCompare(q.name,'pt-BR'));
+ if(sort==='low')entries.sort((p,q)=>p.sortPrice-q.sortPrice);else if(sort==='high')entries.sort((p,q)=>q.sortPrice-p.sortPrice);else if(sort==='az')entries.sort((p,q)=>p.name.localeCompare(q.name,'pt-BR'));
  return entries;
 }
 function selectFeatured(items,roots,rootOf,rank){
@@ -207,7 +233,7 @@ function paintCatalogCards(grid,markup,cards){
 }
 function render(){const featured=isFeaturedView(),allItems=modelsSorted(),items=featured?selectFeatured(allItems.filter(m=>groupFor(m).some(available)),categoryTree.filter(c=>!c.parent_slug).map(c=>c.slug),m=>categoryKeys(m).leaf,featuredRank):allItems;
 const grid=document.getElementById('grid');grid.classList.toggle('vellor-featured-grid',featured);grid.setAttribute('aria-label',featured?'Destaques VELLOR':'Todos os produtos encontrados');
-document.getElementById('count').textContent=`${items.length} ${items.length===1?'modelo':'modelos'}`;renderDiscovery();if(!pageParent)document.querySelector('#colecao h1').textContent=department==='masculino'?'Masculino':department==='feminino'?'Feminino':featured?'Destaques':'Produtos';document.getElementById('vellor-all-products').hidden=!featured;document.getElementById('size-filter').hidden=['relogios','acessorios'].includes(categoryTree.find(c=>c.slug===active)?.parent_slug||active);const cards=items.length?items.map((m,i)=>{const group=m.matching,priced=group,price=m.low,display=priced.find(v=>v.price_brl===price)||m,filtered=['color','size','max-price'].some(id=>document.getElementById(id).value.trim()),cover=cardPhoto(m,display,filtered);return `<article class="card"><div class="photo-wrap" style="position:relative">${photo(cover,true,i<(matchMedia('(max-width:760px)').matches?2:4))}</div><div class="card-meta"><span class="card-category">${htmlEsc(m.category)}</span><h3 class="card-name" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}"><a href="/produto/${encodeURIComponent(m.slug)}/${encodeURIComponent(display.sku)}" style="color:inherit;text-decoration:none">${htmlEsc(m.name)}</a></h3>${group.length>1?`<div class="card-variants">${group.length} opções disponíveis</div>`:''}<div class="card-price">${priced.length&&group.length>1?'A partir de ':''}${display.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(display.regular_price_brl)}</del> `:''}${display.promotion_discount_cents>0?`<span class="campaign-sale-price">${MONEY(price)}</span>`:MONEY(price)}</div>${affiliatePriceLabel(price,display)}${campaignPixLabel(display)}${display.shipping_at_checkout?'<span class="card-variants">Frete grátis</span>':''}<button type="button" class="card-action" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}">Ver detalhes ⟶</button></div></article>`}):[];const markup=cards.length?cards.join(''):'<div class="empty"><strong>'+(catalogFailed?'Catálogo temporariamente indisponível':!catalogLoaded?'Carregando catálogo...':'Nenhum produto encontrado')+'</strong>'+(catalogFailed?'Atualize a página para tentar novamente.':!catalogLoaded?'':'Experimente outra categoria ou ajuste os filtros.')+'</div>';if(grid.dataset.renderedMarkup!==markup)paintCatalogCards(grid,markup,cards);save()}
+document.getElementById('count').textContent=`${items.length} ${items.length===1?'modelo':'modelos'}`;renderDiscovery();renderPromotionCategories();if(!pageParent)document.querySelector('#colecao h1').textContent=promotionView?'Promoções':department==='masculino'?'Masculino':department==='feminino'?'Feminino':featured?'Destaques':'Produtos';document.getElementById('vellor-all-products').hidden=!featured;document.getElementById('size-filter').hidden=['relogios','acessorios'].includes(categoryTree.find(c=>c.slug===active)?.parent_slug||active);const cards=items.length?items.map((m,i)=>{const group=m.matching,priced=group,price=m.low,display=priced.find(v=>m.displaySku?v.sku===m.displaySku:v.price_brl===price)||m,filtered=promotionView||['color','size','max-price'].some(id=>document.getElementById(id).value.trim()),cover=promotionView?display:cardPhoto(m,display,filtered);return `<article class="card"><div class="photo-wrap" style="position:relative">${photo(cover,true,i<(matchMedia('(max-width:760px)').matches?2:4))}</div><div class="card-meta"><span class="card-category">${htmlEsc(m.category)}</span><h3 class="card-name" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}"><a href="/produto/${encodeURIComponent(m.slug)}/${encodeURIComponent(display.sku)}" style="color:inherit;text-decoration:none">${htmlEsc(m.name)}</a></h3>${group.length>1?`<div class="card-variants">${group.length} opções disponíveis</div>`:''}<div class="card-price">${!promotionView&&priced.length&&group.length>1?'A partir de ':''}${display.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(display.regular_price_brl)}</del> `:''}${display.promotion_discount_cents>0?`<span class="campaign-sale-price">${MONEY(price)}</span>`:MONEY(price)}</div>${affiliatePriceLabel(price,display)}${campaignPixLabel(display)}${promotionView?promotionSavingsLabel(display):''}${display.shipping_at_checkout?'<span class="card-variants">Frete grátis</span>':''}<button type="button" class="card-action" data-product-slug="${htmlEsc(m.slug)}" data-product-sku="${htmlEsc(display.sku)}">Ver detalhes ⟶</button></div></article>`}):[];const markup=cards.length?cards.join(''):'<div class="empty"><strong>'+(catalogFailed?'Catálogo temporariamente indisponível':!catalogLoaded?'Carregando catálogo...':promotionView?'Nenhuma promoção disponível':'Nenhum produto encontrado')+'</strong>'+(catalogFailed?'Atualize a página para tentar novamente.':!catalogLoaded?'':promotionView?'Confira novamente em breve ou ajuste os filtros.':'Experimente outra categoria ou ajuste os filtros.')+'</div>';if(grid.dataset.renderedMarkup!==markup)paintCatalogCards(grid,markup,cards);save()}
 let previousProductFocus=null;
 function showProduct(slug,sku){const group=productsBySlug.get(slug)||[];selected=group.find(p=>p.sku===sku)||group.find(available)||group[0];if(!selected){te('product.selected','PRODUCT_MISSING','Produto indisponivel no catalogo.');return}tr('product.selected',{sku:selected.sku});selectedSize='';renderModal()}
 function campaignPixLabel(p){return typeof p.pix_price_brl==='number'&&Number.isFinite(p.pix_price_brl)&&p.pix_price_brl<p.price_brl?'<span class="campaign-pix-price">'+MONEY(p.pix_price_brl)+' no Pix</span>':''}
