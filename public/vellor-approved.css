@@ -489,3 +489,18 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 /* Cor dos textos dos anúncios: somente os cards da vitrine. */
 .vellor-product-grid>.card .card-meta :is(.card-category,.card-name,.card-variants,.card-price,.card-action,.campaign-original-price,.campaign-pix-price,.affiliate-price){color:#000}
 .campaign-sale-price,.vellor-product-grid>.card .card-meta .campaign-pix-price{color:#16A34A}
+
+/* Promotion catalog and independent category navigation. */
+.vellor-departments{grid-template-columns:repeat(4,minmax(0,1fr));max-width:600px}
+.vellor-departments a[data-promotion-link]{color:#401328}
+.vellor-menu-item>.vellor-menu-trigger{display:flex;align-items:center;text-decoration:none;color:#18392c}
+.vellor-menu-item.is-open>.vellor-menu-trigger:after{transform:scaleX(1)}
+.vellor-menu-toggle{background:none;border:0;color:#18392c;display:flex;align-items:center;justify-content:center;padding:0 8px;min-width:32px;cursor:pointer}
+.vellor-menu-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.vellor-menu-toggle:focus-visible,.vellor-promotion-categories a:focus-visible{outline:2px solid #b59b65;outline-offset:2px}
+.vellor-promotion-categories{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;margin:0 0 22px;padding:0}
+.vellor-promotion-categories[hidden]{display:none!important}
+.vellor-promotion-categories a{font:500 12px/1.5 Inter,Arial,sans-serif;text-decoration:none;color:#20362c;padding:7px 12px;border:1px solid #dedfd6;border-radius:3px}
+.vellor-promotion-categories a[aria-current="page"]{border-color:#315744;color:#18392c;background:#e7ede6}
+.vellor-promotion-saving{display:block;font:500 11px/1.5 Inter,Arial,sans-serif;color:#315744;margin-top:3px}
+@media(max-width:760px){.vellor-departments{padding-inline:6px}.vellor-departments a{font-size:10px;letter-spacing:.55px;padding-inline:2px}.vellor-clean-nav .vellor-menu-list{gap:4px 12px}.vellor-menu-toggle{min-width:36px;min-height:44px;padding:0 5px}.vellor-menu-item>.vellor-menu-trigger{min-height:44px;box-sizing:border-box}}
