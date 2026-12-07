@@ -504,3 +504,9 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 .vellor-promotion-categories a[aria-current="page"]{border-color:#315744;color:#18392c;background:#e7ede6}
 .vellor-promotion-saving{display:block;font:500 11px/1.5 Inter,Arial,sans-serif;color:#315744;margin-top:3px}
 @media(max-width:760px){.vellor-departments{padding-inline:6px}.vellor-departments a{font-size:10px;letter-spacing:.55px;padding-inline:2px}.vellor-clean-nav .vellor-menu-list{gap:4px 12px}.vellor-menu-toggle{min-width:36px;min-height:44px;padding:0 5px}.vellor-menu-item>.vellor-menu-trigger{min-height:44px;box-sizing:border-box}}
+
+/* Product artwork and original supplier specifications. */
+.vll-description-section{margin:22px 0 0;color:#35463b;min-width:0}
+.vll-description-section h3{font-size:13px;line-height:1.35;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#243a2d;margin:0 0 9px}
+.vll-description-section p{font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.vll-technical-description{border-top:1px solid #e8e5dc;padding-top:20px;margin-top:26px}
