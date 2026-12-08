@@ -35,3 +35,6 @@ test('mixed shoes and watches preserve shoe-only paid upgrade amount and absorb 
  const client={quote:async x=>[{service_id:3,service_name:'Jadlog',shipping_cents:x.package.weight===.5?1413:2500,delivery_days:7,packages:[x.package]},{service_id:31,service_name:'Loggi',shipping_cents:x.package.weight===.5?1377:3500,delivery_days:7,packages:[x.package]}]};
  const r=await quoteSneckers([g],{cep:'21932810'},{query,client,service:31});assert.equal(r.freight.customer_shipping_cents,3500);assert.equal(r.freight.supplier_shipping_cents,4877);assert.equal(r.freight.superfrete.reference_packages.length,2);
 });
+
+import {isSneckersWatch,WATCH_CATEGORY_ID} from '../lib/superfrete-config.mjs';
+test('all watch categories use watch freight only for Vellorsnekers',()=>{for(const category_id of [WATCH_CATEGORY_ID,'ea76ae64-a475-4e32-b557-d1fc21d0b6aa','f1f3666c-f3e8-48a2-b352-49b283cea2c4']){assert.equal(isSneckersWatch({supplier_id:id,category_id}),true);assert.equal(isSneckersWatch({supplier_id:'other',category_id}),false)}assert.equal(isSneckersWatch({supplier_id:id,category_id:'28f60d8d-219a-4bc0-99ed-41dabeda5a6b'}),false);assert.equal(isSneckersWatch({supplier_id:id,category_id:'94f1cd1b-4129-431a-8caf-731eb27d287f'}),false);});
