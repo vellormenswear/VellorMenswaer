@@ -491,7 +491,7 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 .campaign-sale-price,.vellor-product-grid>.card .card-meta .campaign-pix-price{color:#16A34A}
 
 /* Promotion catalog and independent category navigation. */
-.vellor-departments{grid-template-columns:repeat(4,minmax(0,1fr));max-width:600px}
+.vellor-departments{grid-template-columns:repeat(5,minmax(0,1fr));max-width:750px}
 .vellor-departments a[data-promotion-link]{color:#401328}
 .vellor-menu-item>.vellor-menu-trigger{display:flex;align-items:center;text-decoration:none;color:#18392c}
 .vellor-menu-item.is-open>.vellor-menu-trigger:after{transform:scaleX(1)}
@@ -510,3 +510,6 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 .vll-description-section h3{font-size:13px;line-height:1.35;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#243a2d;margin:0 0 9px}
 .vll-description-section p{font-size:13px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .vll-technical-description{border-top:1px solid #e8e5dc;padding-top:20px;margin-top:26px}
+
+/* Preserve the neutral VellorWear theme for Unissex and fit all five labels on narrow phones. */
+@media(max-width:380px){.vellor-departments a{font-size:9px;letter-spacing:.15px;padding-inline:0}}
