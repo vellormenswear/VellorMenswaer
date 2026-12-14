@@ -1,14 +1,8 @@
 import test from 'node:test';
-import {quoteSneckers,SNECKERS_SUPPLIER_ID} from '../lib/superfrete-checkout.mjs';
 import {createSuperFreteClient} from '../lib/superfrete-client.mjs';
-const branch='fix/restore-original-freight-layout-20261214';
-test('One-time live integration verification of exact checkout shipping engine',{skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:45000},async()=>{
- const product_id='95444559-7d54-4441-b5ce-9fc10ec3121d';
- const groups=[{supplier_id:SNECKERS_SUPPLIER_ID,items:[{product_id,category_id:'a7979cd7-4823-4ce9-9127-2bb6c6505dd0',qty:1,sneckers_watch:false}]}];
- const query=async()=>({rows:[{value:{[product_id]:{min:2,max:2,handling:0}}}]});
- try{
- const client=createSuperFreteClient({fetchImpl:async(url,opts)=>{const response=await fetch(url,opts);const j=await response.clone().json().catch(()=>null);console.log('SF_ENGINE_RAW '+JSON.stringify({status:response.status,rows:Array.isArray(j)?j.filter(v=>v&&[3,31].includes(Number(v.id))).map(v=>({id:v.id,price:typeof v.price==='number'?v.price:null,delivery_time:Number.isInteger(v.delivery_time)?v.delivery_time:null,has_error:typeof v.has_error==='boolean'?v.has_error:null,error:Boolean(v.error),packages:Array.isArray(v.packages)?v.packages.map(p=>({format:typeof p.format==='string'&&/^[a-z_-]{1,30}$/i.test(p.format)?p.format:null,weight:Number(p.weight),height:Number(p.dimensions?.height),width:Number(p.dimensions?.width),length:Number(p.dimensions?.length)})):null})):null}));return response;}});
- const result=await quoteSneckers(groups,{cep:'20020050'},{query,client});
- console.log('SF_ENGINE_RESULT '+JSON.stringify({options:result.options}));
- }catch(e){console.log('SF_ENGINE_FAILURE '+JSON.stringify({status:e.status||null,reason:e.reason||null}));}
+const branch='fix/superfrete-shirt-diagnosis-20261214';
+test('Production read-only freight matrix for shirt and jeans', {skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:60000},async()=>{
+ const cases=[['shirt',{height:5,width:25,length:30,weight:.4}],['jeans',{height:7,width:28,length:35,weight:.8}],['watch',{height:6,width:11,length:16,weight:.5}],['shoe',{height:15,width:25,length:33,weight:1.2}]];
+ const client=createSuperFreteClient({fetchImpl:async(url,opts)=>{const r=await fetch(url,opts);if(!r.ok){const j=await r.clone().json().catch(()=>null);const clean=v=>typeof v==='string'?v.replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi,'[email]').replace(/\d{5,}/g,'[number]').replace(/(?:Bearer\s+)?[A-Za-z0-9_-]{32,}/g,'[redacted]').slice(0,240):null;console.log('SF_MATRIX_REJECT '+JSON.stringify({status:r.status,message:clean(j?.message),error:clean(j?.error),fields:Object.keys(j?.errors||{})}));}return r;}});
+ for(const [category,parcel] of cases){try{const q=await client.quote({from:'21920000',to:'20020050',services:[3,31],package:parcel});console.log('SF_MATRIX '+JSON.stringify({category,services:q.map(x=>({id:x.service_id,price:x.shipping_cents,days:x.delivery_days}))}));}catch(e){console.log('SF_MATRIX '+JSON.stringify({category,status:e.status,reason:e.reason}));}}
 });
