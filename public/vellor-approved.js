@@ -241,7 +241,7 @@ function showProduct(slug,sku){const group=productsBySlug.get(slug)||[];selected
 function campaignPixLabel(p){return typeof p.pix_price_brl==='number'&&Number.isFinite(p.pix_price_brl)&&p.pix_price_brl<p.price_brl?'<span class="campaign-pix-price">'+MONEY(p.pix_price_brl)+' no Pix</span>':''}
 function listingColors(group){return [...new Set(group.map(v=>v.variant))].map(color=>group.find(v=>v.variant===color&&v.sku===selected?.sku)||group.find(v=>v.variant===color));}
 function listingSizes(group,p){return [...new Set(group.filter(v=>v.variant===p.variant).flatMap(sizesFor))];}
-function changeListingSize(size){selectedSize=size;if(size){const target=groupFor(selected).find(v=>v.variant===selected.variant&&sizesFor(v).includes(size)&&available(v));if(target&&target.sku!==selected.sku){selected=target;renderModal();document.getElementById('modal-size')?.focus({preventScroll:true});}}window.VellorTrace?.event('product.size',{sku:selected.sku});}
+function changeListingSize(size){resetFreightPreview(document.querySelector('[data-freight-preview="product"]'));selectedSize=size;if(size){const target=groupFor(selected).find(v=>v.variant===selected.variant&&sizesFor(v).includes(size)&&available(v));if(target&&target.sku!==selected.sku){selected=target;renderModal();document.getElementById('modal-size')?.focus({preventScroll:true});}}window.VellorTrace?.event('product.size',{sku:selected.sku});}
 // Editorial copy is separate from the supplier's original technical description.
 const VELLOR_ART_DESCRIPTIONS=Object.freeze({
  "Amazônia Edition Black Caiman": "O Black Caiman celebra a imponência da fauna amazônica. Uma expressão de força e identidade brasileira na coleção Amazônia Edition.",
@@ -290,7 +290,63 @@ function productTechnicalSection(p){
  const copy=htmlEsc(p.description);
  return `<section class="vll-description-section vll-technical-description"><h3>Características da peça</h3><p>${copy}</p></section>`;
 }
-function renderModal(){const p=selected,group=groupFor(p),colors=listingColors(group),sizes=listingSizes(group,p),watchUnique=(p.parent_slug||p.category_slug)==='relogios'&&!['pulseiras-para-relogios','estojos-e-organizadores'].includes(p.category_slug)&&sizes.length===1&&String(sizes[0]).toUpperCase()==='ÚNICO';if(watchUnique)selectedSize=sizes[0];document.getElementById('detail').innerHTML=`<div class="detail-photo">${photo(p)}${productFlipButton(p)}</div><div class="detail-info"><div class="detail-heading-row"><p class="eyebrow">${htmlEsc(p.category)} · VELLOR</p><button type="button" class="close-btn modal-close" data-vellor-action="product-close" aria-label="Fechar">×</button></div><h2>${htmlEsc(p.name)}</h2><div class="price">${p.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(p.regular_price_brl)}</del> `:""}${p.promotion_discount_cents>0?`<span class="campaign-sale-price">${MONEY(p.price_brl)}</span>`:MONEY(p.price_brl)}</div>${affiliatePriceLabel(p.price_brl,p)}${campaignPixLabel(p)}${p.shipping_at_checkout?'<p class="minor-note">Frete grátis</p>':''}${productArtSection(p)}${colors.length>1?`<label>Escolha a cor / modelo</label><div class="variants-list">${colors.map(g=>`<button class="variant-pill ${g.variant===p.variant?'active':''}" type="button" data-variant-sku="${htmlEsc(g.sku)}">${htmlEsc(g.variant)}</button>`).join('')}</div>`:''}${watchUnique?'<p class="minor-note">Tamanho único</p>':sizes.length?`<label for="modal-size">Tamanho</label><select class="size-select" id="modal-size" data-vellor-change="size"><option value="">Selecione seu tamanho</option>${sizes.map(s=>`<option value="${htmlEsc(s)}" ${selectedSize===s?'selected':''}>${htmlEsc(s)}</option>`).join('')}</select>`:''}<div class="modal-actions"><button type="button" class="primary-btn" ${available(p)?'':'disabled'} data-vellor-action="add">Adicionar ao carrinho</button><button type="button" class="buy-now" ${available(p)?'':'disabled'} data-vellor-action="buy">Comprar agora</button></div>${productTechnicalSection(p)}${productGallery(p)}${productDisclaimer(p)}<p class="minor-note">${p.shipping_at_checkout?'Previsão de entrega calculada ao informar o endereço.':'Envio em até 3 dias após a confirmação do pagamento. '+htmlEsc(supplierDeadline(p).label)+'.'}</p><p class="sku">SKU: ${htmlEsc(p.sku)}</p></div>`;const modal=document.getElementById('product-modal');if(!modal.open){previousProductFocus=document.activeElement;modal.showModal();document.body.classList.add('lock');modal.querySelector('.modal-close')?.focus({preventScroll:true})}else modal.querySelector('.variant-pill.active')?.focus({preventScroll:true})}
+
+let freightCep='';
+const freightRequests=new WeakMap();
+function freightPreviewMarkup(scope){
+ return '<section class="vll-description-section" data-freight-preview="'+scope+'"><h3>Calcular frete e prazo</h3><label for="freight-cep-'+scope+'">CEP de entrega</label><div class="coupon-controls"><input id="freight-cep-'+scope+'" data-freight-cep type="text" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" value="'+htmlEsc(freightCep)+'"><button type="button" data-vellor-action="freight-preview">Consultar</button></div><div class="minor-note" data-freight-result role="status" aria-live="polite"></div></section>';
+}
+function resetFreightPreview(root){
+ if(!root)return;
+ freightRequests.get(root)?.abort();freightRequests.delete(root);
+ const button=root.querySelector('[data-vellor-action="freight-preview"]');
+ if(button)button.disabled=false;
+ const result=root.querySelector('[data-freight-result]');if(result)result.textContent='';
+}
+function renderCartFreight(){
+ const summary=document.querySelector('.cart-summary');if(!summary)return;
+ let root=summary.querySelector('[data-freight-preview="cart"]');
+ if(root){resetFreightPreview(root);root.remove()}
+ if(cart.length&&!cart.some(i=>!bySku(i.sku))){
+  const anchor=document.getElementById('cart-subtotal')?.closest('.cart-summary-line');
+  anchor?.insertAdjacentHTML('afterend',freightPreviewMarkup('cart'));
+ }
+}
+function freightPreviewItems(scope){
+ if(scope==='cart')return cart.map(({sku,size,qty})=>({sku,size:size||'',qty}));
+ if(!available(selected))throw Error('Produto indisponível.');
+ if(sizesFor(selected).length&&(!selectedSize||!sizesFor(selected).includes(selectedSize)))throw Error('Selecione seu tamanho antes de consultar o frete.');
+ return [{sku:selected.sku,size:selectedSize||'',qty:1}];
+}
+async function consultFreight(root){
+ if(!root)return;
+ resetFreightPreview(root);
+ const input=root.querySelector('[data-freight-cep]'),result=root.querySelector('[data-freight-result]'),button=root.querySelector('[data-vellor-action="freight-preview"]');
+ const cep=input.value.trim();
+ if(!/^\d{5}-?\d{3}$/.test(cep)){result.textContent='Informe um CEP válido de 8 dígitos.';input.focus();return}
+ let items;try{items=freightPreviewItems(root.dataset.freightPreview)}catch(e){result.textContent=e.message;return}
+ if(!items.length){result.textContent='Seu carrinho está vazio.';return}
+ const controller=new AbortController();freightRequests.set(root,controller);button.disabled=true;result.textContent='Consultando frete…';
+ const timeout=setTimeout(()=>controller.abort(),20000);
+ try{
+  const r=await fetch('/api/checkout/freight-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cep,items}),signal:controller.signal});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok||!Array.isArray(data.options)||!data.options.length)throw Error(data.error||'Não foi possível consultar o frete. Tente novamente.');
+  if(!root.isConnected||freightRequests.get(root)!==controller)return;
+  result.textContent='';
+  for(const option of data.options){
+   const line=document.createElement('p');
+   const price=option.shipping_cents===0?'Frete grátis':MONEY(option.shipping_cents/100);
+   const date=option.delivery_days_min==null?'Prazo a confirmar no checkout':VellorDeliveryDate(option.delivery_days_min,option.delivery_days_max);
+   line.textContent=option.service_name+' · '+price+' · '+date;result.appendChild(line);
+  }
+  const note=document.createElement('p');note.textContent='Valores e prazos confirmados ao finalizar a compra.';result.appendChild(note);
+ }catch(e){
+  if(root.isConnected&&freightRequests.get(root)===controller)result.textContent=e.name==='AbortError'?'Consulta demorou demais. Tente novamente.':e.message;
+ }finally{clearTimeout(timeout);if(freightRequests.get(root)===controller){freightRequests.delete(root);button.disabled=false}}
+}
+
+function renderModal(){const p=selected,group=groupFor(p),colors=listingColors(group),sizes=listingSizes(group,p),watchUnique=(p.parent_slug||p.category_slug)==='relogios'&&!['pulseiras-para-relogios','estojos-e-organizadores'].includes(p.category_slug)&&sizes.length===1&&String(sizes[0]).toUpperCase()==='ÚNICO';if(watchUnique)selectedSize=sizes[0];document.getElementById('detail').innerHTML=`<div class="detail-photo">${photo(p)}${productFlipButton(p)}</div><div class="detail-info"><div class="detail-heading-row"><p class="eyebrow">${htmlEsc(p.category)} · VELLOR</p><button type="button" class="close-btn modal-close" data-vellor-action="product-close" aria-label="Fechar">×</button></div><h2>${htmlEsc(p.name)}</h2><div class="price">${p.promotion_discount_cents>0?`<del class="campaign-original-price">${MONEY(p.regular_price_brl)}</del> `:""}${p.promotion_discount_cents>0?`<span class="campaign-sale-price">${MONEY(p.price_brl)}</span>`:MONEY(p.price_brl)}</div>${affiliatePriceLabel(p.price_brl,p)}${campaignPixLabel(p)}${p.shipping_at_checkout?'<p class="minor-note">Frete grátis</p>':''}${productArtSection(p)}${colors.length>1?`<label>Escolha a cor / modelo</label><div class="variants-list">${colors.map(g=>`<button class="variant-pill ${g.variant===p.variant?'active':''}" type="button" data-variant-sku="${htmlEsc(g.sku)}">${htmlEsc(g.variant)}</button>`).join('')}</div>`:''}${watchUnique?'<p class="minor-note">Tamanho único</p>':sizes.length?`<label for="modal-size">Tamanho</label><select class="size-select" id="modal-size" data-vellor-change="size"><option value="">Selecione seu tamanho</option>${sizes.map(s=>`<option value="${htmlEsc(s)}" ${selectedSize===s?'selected':''}>${htmlEsc(s)}</option>`).join('')}</select>`:''}<div class="modal-actions"><button type="button" class="primary-btn" ${available(p)?'':'disabled'} data-vellor-action="add">Adicionar ao carrinho</button><button type="button" class="buy-now" ${available(p)?'':'disabled'} data-vellor-action="buy">Comprar agora</button></div>${freightPreviewMarkup('product')}${productTechnicalSection(p)}${productGallery(p)}${productDisclaimer(p)}<p class="minor-note">${p.shipping_at_checkout?'Previsão de entrega calculada ao informar o endereço.':'Envio em até 3 dias após a confirmação do pagamento. '+htmlEsc(supplierDeadline(p).label)+'.'}</p><p class="sku">SKU: ${htmlEsc(p.sku)}</p></div>`;const modal=document.getElementById('product-modal');if(!modal.open){previousProductFocus=document.activeElement;modal.showModal();document.body.classList.add('lock');modal.querySelector('.modal-close')?.focus({preventScroll:true})}else modal.querySelector('.variant-pill.active')?.focus({preventScroll:true})}
 function productDisclaimer(p){
  const notes=[];
  if(p.reference_photo){notes.push(p.photo_disclaimer||'Imagem meramente ilustrativa das cores. Confirme a quantidade indicada na descrição da oferta.');}
@@ -364,6 +420,7 @@ function renderCart(){
   document.getElementById('cart-subtotal').textContent=MONEY(total);
   document.getElementById('cart-total').textContent=MONEY(total);
   document.getElementById('finish-btn').disabled=!cart.length||unavailable;
+  renderCartFreight();
   save();
   if(unavailable){++quoteSerial;document.getElementById('discount-line').hidden=true;document.getElementById('cart-total').textContent='A confirmar';document.getElementById('coupon-feedback').textContent='Remova os itens indisponíveis ou volte quando estiverem disponíveis.';}else checkQuote();
 }
@@ -469,6 +526,7 @@ document.addEventListener('click',e=>{
  case 'reset':resetFilters();break;
  case 'coupon':applyCoupon();break;
  case 'checkout':goCheckout();break;
+ case 'freight-preview':consultFreight(el.closest('[data-freight-preview]'));break;
  case 'menu':document.getElementById('vellor-departments').scrollIntoView({behavior:'smooth'});document.querySelector('#vellor-departments a[data-department="'+(department||'masculino')+'"]')?.focus({preventScroll:true});break;
  case 'support':document.getElementById('vellor-support-toggle')?.click();break;
  case 'backdrop':if(e.target===el)closeProduct();break;
@@ -480,6 +538,8 @@ document.addEventListener('click',e=>{
  case 'decrease':if(valid)quantity(n,-1);break;
  }
 });
+document.addEventListener('input',e=>{if(!e.target.matches('[data-freight-cep]'))return;const digits=e.target.value.replace(/\D/g,'').slice(0,8);freightCep=digits.length>5?digits.slice(0,5)+'-'+digits.slice(5):digits;e.target.value=freightCep;resetFreightPreview(e.target.closest('[data-freight-preview]'));});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-freight-cep]')){e.preventDefault();const root=e.target.closest('[data-freight-preview]');if(!root.querySelector('[data-vellor-action="freight-preview"]').disabled)consultFreight(root);}});
 document.addEventListener('change',e=>{const action=e.target.dataset.vellorChange;if(action==='render')render();else if(action==='size')changeListingSize(e.target.value);});
 document.addEventListener('load',e=>{if(e.target.dataset?.vellorPhoto==='product'){if(e.target.classList.contains('vellor-back-photo'))e.target.classList.add('back-loaded');else e.target.parentNode.classList.add('is-loaded');}},true);
 document.addEventListener('error',e=>{const img=e.target;if(img.dataset?.vellorOriginal){const original=img.dataset.vellorOriginal;delete img.dataset.vellorOriginal;img.src=original;return}if(img.dataset?.vellorPhoto)img.remove();},true);
