@@ -1,19 +1,14 @@
 import test from 'node:test';
+import {quoteSneckers,SNECKERS_SUPPLIER_ID} from '../lib/superfrete-checkout.mjs';
+import {createSuperFreteClient} from '../lib/superfrete-client.mjs';
 const branch='fix/restore-original-freight-layout-20261214';
-test('One-time production SuperFrete read-only calculator diagnostic', {skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:40000},async()=>{
- const token=process.env.SUPERFRETE_TOKEN?.trim();
- if(!token){console.log('SF_LIVE_DIAGNOSTIC credential_missing');return}
- const common={from:{postal_code:'21920000'},to:{postal_code:'20020050'},services:'3,31'};
- const box={height:7,width:28,length:35,weight:.8};
- const options={own_hand:false,receipt:false,insurance_value:0,use_insurance_value:false};
- for(const [mode,payload] of [['original',{...common,package:box}],['explicit_options',{...common,package:box,options}],['products',{...common,products:[{...box,quantity:1}],options}]]){
+test('One-time live integration verification of exact checkout shipping engine',{skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:45000},async()=>{
+ const product_id='95444559-7d54-4441-b5ce-9fc10ec3121d';
+ const groups=[{supplier_id:SNECKERS_SUPPLIER_ID,items:[{product_id,category_id:'a7979cd7-4823-4ce9-9127-2bb6c6505dd0',qty:1,sneckers_watch:false}]}];
+ const query=async()=>({rows:[{value:{[product_id]:{min:2,max:2,handling:0}}}]});
  try{
- const r=await fetch('https://api.superfrete.com/api/v0/calculator',{method:'POST',headers:{Authorization:'Bearer '+token,'User-Agent':'VellorWear (contato@vellorwear.com.br)','Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000),redirect:'error',cache:'no-store'});
- const j=await r.json().catch(()=>null);
- const safeField=k=>/^(from|to|services|package|products|options|freight|package_dimensions_sum_or_weight)(\.[a-z0-9_]+)*$/i.test(k)?k:'other';
- const rows=Array.isArray(j)?j.filter(v=>v&&[3,31].includes(Number(v.id))).map(v=>({id:v.id,price:typeof v.price==='number'||/^\d+(\.\d+)?$/.test(v.price||'')?v.price:null,delivery_time:Number.isInteger(v.delivery_time)?v.delivery_time:null,has_error:typeof v.has_error==='boolean'?v.has_error:null,error:!!v.error,packages:Array.isArray(v.packages)?v.packages.map(p=>({format:p.format==='box'?'box':typeof p.format,weight:typeof p.weight,dimensions:!!p.dimensions})):null})):null;
- console.log('SF_LIVE_DIAGNOSTIC '+JSON.stringify({mode,status:r.status,rows,error_fields:j?.errors&&typeof j.errors==='object'?Object.keys(j.errors).map(safeField):[],response_type:Array.isArray(j)?'array':typeof j}));
- if(r.ok&&rows?.some(v=>v.price!==null&&!v.error&&v.delivery_time!==null))break;
- }catch(e){console.log('SF_LIVE_DIAGNOSTIC '+JSON.stringify({mode,error:e?.name==='TimeoutError'?'timeout':'network'}))}
- }
+ const client=createSuperFreteClient({fetchImpl:async(url,opts)=>{const response=await fetch(url,opts);const j=await response.clone().json().catch(()=>null);console.log('SF_ENGINE_RAW '+JSON.stringify({status:response.status,rows:Array.isArray(j)?j.filter(v=>v&&[3,31].includes(Number(v.id))).map(v=>({id:v.id,price:typeof v.price==='number'?v.price:null,delivery_time:Number.isInteger(v.delivery_time)?v.delivery_time:null,has_error:typeof v.has_error==='boolean'?v.has_error:null,error:Boolean(v.error),packages:Array.isArray(v.packages)?v.packages.map(p=>({format:typeof p.format==='string'&&/^[a-z_-]{1,30}$/i.test(p.format)?p.format:null,weight:Number(p.weight),height:Number(p.dimensions?.height),width:Number(p.dimensions?.width),length:Number(p.dimensions?.length)})):null})):null}));return response;}});
+ const result=await quoteSneckers(groups,{cep:'20020050'},{query,client});
+ console.log('SF_ENGINE_RESULT '+JSON.stringify({options:result.options}));
+ }catch(e){console.log('SF_ENGINE_FAILURE '+JSON.stringify({status:e.status||null,reason:e.reason||null}));}
 });
