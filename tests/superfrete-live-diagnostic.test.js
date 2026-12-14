@@ -1,15 +1,17 @@
 import test from 'node:test';
-const branch='fix/superfrete-route-validation-20261214';
-test('Read-only same-postal-code SuperFrete diagnostic',{skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:45000},async()=>{
- const token=process.env.SUPERFRETE_TOKEN?.trim();
- if(!token){console.log('SF_ROUTE_TEST missing credential');return}
- const box={height:5,width:25,length:30,weight:0.4};
- for(const [mode,to,services] of [['control','20020050','3,31'],['same','21920000','3,31'],['same_loggi','21920000','31'],['same_jadlog','21920000','3']]){
+import pg from 'pg';
+import {normalizePgConnectionString} from '../lib/postgres-ssl.mjs';
+import {createSuperFreteClient} from '../lib/superfrete-client.mjs';
+const branch='fix/superfrete-exact-rejection-20261214';
+const classify=value=>{const s=String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return ['cep','postal','origem','destino','localidade','endereco','token','autoriz','credencial','bloque','ip','limite','peso','dimens','embalagem','servico','transportadora','indispon','invalido','invalid','obrigatorio','required','user-agent','headers','json','body','request','malformed','frete','nao encontrado'].filter(k=>s.includes(k));};
+test('Read-only exact destination quote diagnostic',{skip:process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!==branch,timeout:70000},async()=>{
+ const pool=new pg.Pool({connectionString:normalizePgConnectionString(process.env.DATABASE_URL),ssl:{rejectUnauthorized:true},max:1,connectionTimeoutMillis:8000});
  try{
- const r=await fetch('https://api.superfrete.com/api/v0/calculator',{method:'POST',headers:{Authorization:'Bearer '+token,'User-Agent':'VellorWear (contato@vellorwear.com.br)','Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({from:{postal_code:'21920000'},to:{postal_code:to},services,package:box}),signal:AbortSignal.timeout(10000),cache:'no-store',redirect:'error'});
- const j=await r.json().catch(()=>null);
- const clean=v=>typeof v==='string'?v.replace(/[\w.+-]+@[\w.-]+\.[a-z]+/gi,'[email]').replace(/\d{5,}/g,'[number]').replace(/(?:Bearer\s+)?[A-Za-z0-9_-]{32,}/g,'[redacted]').slice(0,300):null;
- console.log('SF_ROUTE_TEST '+JSON.stringify({mode,status:r.status,message:clean(j?.message),error:clean(j?.error),rows:Array.isArray(j)?j.map(q=>({id:Number(q?.id),has_error:q?.has_error===true,error:clean(q?.error),price:typeof q?.price==='number'?q.price:null,days:q?.delivery_time})):null}));
- }catch(e){console.log('SF_ROUTE_TEST '+JSON.stringify({mode,error:e.name==='TimeoutError'?'timeout':'network'}))}
+ const {rows}=await pool.query("SELECT DISTINCT cep::text AS cep FROM addresses ORDER BY cep::text LIMIT 10");
+ const destinations=['20020050',...rows.map(r=>r.cep)];
+ for(let i=0;i<destinations.length;i++){
+ const client=createSuperFreteClient({fetchImpl:async(url,opts)=>{const r=await fetch(url,opts);if(!r.ok){const raw=await r.clone().text();let j;try{j=JSON.parse(raw)}catch{};console.log('SF_EXACT_REJECT '+JSON.stringify({index:i,status:r.status,content_type:r.headers.get('content-type')?.split(';')[0],keys:j&&typeof j==='object'?Object.keys(j).filter(k=>['error','message','errors','code','status','detail','title'].includes(k)):[],tags:classify(raw),length:raw.length}));}return r;}});
+ try{const q=await client.quote({from:'21920000',to:destinations[i],services:[3,31],package:{height:15,width:25,length:33,weight:1.2}});console.log('SF_EXACT_RESULT '+JSON.stringify({index:i,same_origin:destinations[i]==='21920000',services:q.map(x=>({id:x.service_id,price:x.shipping_cents,days:x.delivery_days}))}));}catch(e){console.log('SF_EXACT_RESULT '+JSON.stringify({index:i,same_origin:destinations[i]==='21920000',status:e.status,reason:e.reason}));}
  }
+ }finally{await pool.end()}
 });
