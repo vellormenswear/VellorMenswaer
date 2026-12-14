@@ -14,23 +14,6 @@ export async function POST(req,{params}){
  try{
   originGuard(req);const {action}=await params;
   if(action==='create')throw new HttpError(410,'Checkout antigo desativado. Finalize a compra pelo carrinho da VELLOR.');
-  if(action==='freight-preview'){
-   const x=await body(req);await limitRequest(req,'quote');
-   ensure(typeof x.cep==='string'&&/^\d{5}-?\d{3}$/.test(x.cep),'Informe um CEP válido de 8 dígitos.');
-   const cep=x.cep.replace('-','');
-   const q=await quoteCart(x.items,'',{address:{cep},includeInternal:true,userId:(await getUser(req))?.id||null});
-   const other=Object.values(q._shipping_by_supplier||{}).filter(v=>v&&!v.superfrete);
-   const extra=other.reduce((n,v)=>n+(v.customer_shipping_cents||0),0);
-   const otherDays=Math.max(0,...other.map(v=>v.delivery_days||0));
-   const options=q.shipping_options?q.shipping_options.options.map(o=>({
-    service_name:o.service_name,shipping_cents:o.shipping_cents+extra,
-    delivery_days_min:Math.max(o.delivery_days_min,otherDays),
-    delivery_days_max:Math.max(o.delivery_days_max,otherDays)
-   })):q.shipping_cents!==null?[{service_name:q.requires_shipping_quote?'Entrega':'Frete incluído',shipping_cents:q.shipping_cents,
-    delivery_days_min:q.delivery_days??null,delivery_days_max:q.delivery_days??null}]:[];
-   ensure(options.length>0,'Não foi possível consultar o frete. Tente novamente.',503);
-   return ok({options});
-  }
   if(action!=='quote')throw new HttpError(404,'Ação inválida.');
   const x=await body(req);await limitRequest(req,'quote');tid=safeTraceId(x.trace_id);
   scheduleTrace({trace_id:tid,stage:'cart.quote.server_received',code:'QUOTE_RECEIVED',metadata:{item_count:Array.isArray(x.items)?x.items.length:0}});
