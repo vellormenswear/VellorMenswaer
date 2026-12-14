@@ -530,6 +530,11 @@ window.addEventListener('vellor:campaignchange',()=>refreshCatalog(false));
 
  // On touch devices, horizontal gestures switch the two images; vertical scrolling is unaffected.
  let photoTouch=null;
- document.addEventListener('touchstart',e=>{const el=e.target.closest('.card .photo, #detail .detail-photo .photo');if(el&&e.touches.length===1){swipedProductPhoto=null;const t=e.touches[0];photoTouch={el,x:t.clientX,y:t.clientY}}else photoTouch=null;},{passive:true});
+ const viewportZoomed=()=> (window.visualViewport?.scale||1)>1.01;
+ const syncProductZoom=()=>document.documentElement.classList.toggle('vellor-product-zoom',document.getElementById('product-modal').open&&viewportZoomed());
+ window.visualViewport?.addEventListener('resize',syncProductZoom,{passive:true});
+ document.getElementById('product-modal').addEventListener('close',syncProductZoom);
+ new MutationObserver(syncProductZoom).observe(document.getElementById('product-modal'),{attributes:true,attributeFilter:['open']});
+ document.addEventListener('touchstart',e=>{const el=e.target.closest('.card .photo, #detail .detail-photo .photo');if(el&&e.touches.length===1&&!viewportZoomed()){swipedProductPhoto=null;const t=e.touches[0];photoTouch={el,x:t.clientX,y:t.clientY}}else photoTouch=null;},{passive:true});
  document.addEventListener('touchcancel',()=>{photoTouch=null;},{passive:true});
- document.addEventListener('touchend',e=>{const start=photoTouch;photoTouch=null;const t=e.changedTouches[0];if(!start||!t||!start.el.isConnected)return;const dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy)*1.5)return;if(start.el.closest('.card')){swipedProductPhoto={link:start.el.closest('.photo-wrap'),at:performance.now()};if(start.el.querySelector('.vellor-back-photo'))start.el.classList.toggle('show-back',dx<0);}else{const buttons=document.querySelectorAll('#detail .detail-gallery button');if(buttons.length===2){const b=buttons[dx<0?1:0];selectGalleryImage(b,b.dataset.galleryUrl);}}},{passive:true});
+ document.addEventListener('touchend',e=>{const start=photoTouch;photoTouch=null;const t=e.changedTouches[0];if(!start||!t||!start.el.isConnected||viewportZoomed())return;const dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy)*1.5)return;if(start.el.closest('.card')){swipedProductPhoto={link:start.el.closest('.photo-wrap'),at:performance.now()};if(start.el.querySelector('.vellor-back-photo'))start.el.classList.toggle('show-back',dx<0);}else{const buttons=document.querySelectorAll('#detail .detail-gallery button');if(buttons.length===2){const b=buttons[dx<0?1:0];selectGalleryImage(b,b.dataset.galleryUrl);}}},{passive:true});
