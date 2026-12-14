@@ -1,3 +1,4 @@
+import {isLocalDelivery,localDeliveryTerms} from '@/lib/local-delivery.mjs';
 import {isSneckersWatch} from '@/lib/superfrete-config.mjs';
 import {isSneckers,acquisitionTerms} from '@/lib/superfrete-checkout.mjs';
 import {applyProviderFreight} from '@/lib/youdraw-checkout.mjs';
@@ -127,7 +128,7 @@ export async function POST(req,{params}){try{
   const conventional=[...grouped.values()].filter(g=>g.integration_provider!=='youdraw').map(g=>g.supplier_id);
   if(conventional.length){const owners=await c.query("SELECT su.id FROM suppliers s JOIN users su ON su.id=s.user_id WHERE s.id=ANY($1::uuid[]) AND su.suspended_at IS NULL AND su.launch_archived_at IS NULL FOR SHARE OF su",[conventional]);ensure(owners.rowCount===conventional.length,'Fornecedor indisponível.',409);}
   ensure(validateReservedQuote(list,locked.rows),'Produto, preço, custo ou disponibilidade mudou. Atualize a cotação antes de pagar.',409);
-  for(const g of list.filter(isSneckers)){const current=await acquisitionTerms((q,p)=>c.query(q,p),g.items,{lock:true});ensure(JSON.stringify(current)===JSON.stringify(g.items[0].superfrete.terms),'Prazo de aquisição alterado. Atualize a cotação.',409);}
+  for(const g of list.filter(isSneckers)){const current=isLocalDelivery(g.items[0].superfrete)?localDeliveryTerms(g.items):await acquisitionTerms((q,p)=>c.query(q,p),g.items,{lock:true});ensure(JSON.stringify(current)===JSON.stringify(g.items[0].superfrete.terms),'Prazo de aquisição alterado. Atualize a cotação.',409);}
   const fresh=new Map(locked.rows.map(v=>[v.id,v]));ensure(quote.items.every(i=>i.affiliate_original===affiliateOriginal(fresh.get(i.variant_id))&&i.sneckers_watch===isSneckersWatch(fresh.get(i.variant_id))&&Boolean(i.christmas_margin_exception)===Boolean(fresh.get(i.variant_id)?.christmas_margin_exception)),'Elegibilidade do produto alterada. Atualize a cotação.',409);const quantities=new Map();
   for(const item of quote.items)quantities.set(item.variant_id,(quantities.get(item.variant_id)||0)+item.qty);
   for(const [id,n] of quantities){
