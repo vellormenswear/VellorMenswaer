@@ -38,3 +38,25 @@ test('mixed shoes and watches preserve shoe-only paid upgrade amount and absorb 
 
 import {isSneckersWatch,WATCH_CATEGORY_ID} from '../lib/superfrete-config.mjs';
 test('all watch categories use watch freight only for Vellorsnekers',()=>{for(const category_id of [WATCH_CATEGORY_ID,'ea76ae64-a475-4e32-b557-d1fc21d0b6aa','f1f3666c-f3e8-48a2-b352-49b283cea2c4']){assert.equal(isSneckersWatch({supplier_id:id,category_id}),true);assert.equal(isSneckersWatch({supplier_id:'other',category_id}),false)}assert.equal(isSneckersWatch({supplier_id:id,category_id:'28f60d8d-219a-4bc0-99ed-41dabeda5a6b'}),false);assert.equal(isSneckersWatch({supplier_id:id,category_id:'94f1cd1b-4129-431a-8caf-731eb27d287f'}),false);});
+
+import {packagesForClothing,packagesForNonWatches} from '../lib/superfrete-checkout.mjs';
+const JEANS='a7979cd7-4823-4ce9-9127-2bb6c6505dd0',SHIRTS='14141cdd-9c65-47cc-bbad-8dd4210218ca',SHOES='28f60d8d-219a-4bc0-99ed-41dabeda5a6b';
+test('category packaging uses standard clothing references rather than shoe boxes',()=>{
+ assert.deepEqual(packagesForClothing([{category_id:JEANS,qty:1},{category_id:SHIRTS,qty:1}]),[{height:7,width:28,length:35,weight:.8},{height:5,width:25,length:30,weight:.4}]);
+ assert.deepEqual(packagesForNonWatches([{category_id:SHOES,qty:1},{category_id:JEANS,qty:2}]),[packageForPairs([{qty:1}]),{height:14,width:28,length:35,weight:1.6}]);
+ assert.throws(()=>packagesForNonWatches([{category_id:'unknown',qty:1}]),/package_reference_unavailable/);
+});
+test('clothing boxes are split within the existing carrier limits',()=>{
+ const boxes=packagesForClothing([{category_id:JEANS,qty:9},{category_id:SHIRTS,qty:13}]);
+ assert.deepEqual(boxes,[{height:56,width:28,length:35,weight:6.4},{height:7,width:28,length:35,weight:.8},{height:60,width:25,length:30,weight:4.8},{height:5,width:25,length:30,weight:.4}]);
+ assert.ok(boxes.every(p=>p.height<=60&&p.width<=60&&p.length<=60&&p.weight<=11));
+});
+test('clothing and shoe parcel quotes are combined and watches keep their free freight policy',async()=>{
+ const g=group(id);g.items[0].category_id=JEANS;
+ g.items.push({...g.items[0],category_id:SHOES},{...g.items[0],sneckers_watch:true});
+ const calls=[];
+ const client={quote:async x=>{calls.push(x.package);return [{service_id:3,service_name:'Jadlog',shipping_cents:1000,delivery_days:4,packages:[x.package]},{service_id:31,service_name:'Loggi',shipping_cents:2000,delivery_days:2,packages:[x.package]}]}};
+ const result=await quoteSneckers([g],{cep:'20020050'},{query,client,service:31});
+ assert.equal(calls.length,3);assert.equal(result.freight.customer_shipping_cents,4000);assert.equal(result.freight.supplier_shipping_cents,6000);assert.equal(result.options[0].shipping_cents,0);
+ assert.deepEqual(result.freight.superfrete.reference_packages,[packageForPairs([{qty:1}]),{height:7,width:28,length:35,weight:.8},{height:6,width:11,length:16,weight:.5}]);
+});
