@@ -513,3 +513,10 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 
 /* Preserve the neutral VellorWear theme for Unissex and fit all five labels on narrow phones. */
 @media(max-width:380px){.vellor-departments a{font-size:9px;letter-spacing:.15px;padding-inline:0}}
+
+/* Allow native viewport panning during pinch zoom without changing the normal modal layout. */
+@media (max-width: 760px), (pointer: coarse) {
+ dialog#product-modal, dialog#product-modal .detail-modal { touch-action: auto; }
+ html.vellor-product-zoom body.lock { overflow: visible; }
+ html.vellor-product-zoom dialog#product-modal .detail-modal { overscroll-behavior: auto; }
+}
