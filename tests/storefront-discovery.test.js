@@ -105,7 +105,7 @@ test('menu hover textual tem toque, teclado, links próprios e nenhuma foto de c
  const menu=js.slice(js.indexOf('function browseCategory('),js.indexOf('/* Busca por categoria:'));
  assert.ok(menu.includes("addEventListener('pointerover'")&&menu.includes("addEventListener('pointerleave'")&&menu.includes("addEventListener('click'"));
  assert.ok(menu.includes("e.key==='Escape'")&&menu.includes('aria-expanded')&&menu.includes('categoryUrl(root.slug,c.slug,menuDepartment)'));
- assert.ok(menu.includes('categoryUrl(root.slug,\'todos\',menuDepartment)')&&menu.includes("document.getElementById('catalog-page').hidden=isCart||invalid"));
+ assert.ok(menu.includes('categoryUrl(root.slug,\'todos\',menuDepartment)')&&menu.includes("document.getElementById('catalog-page').hidden=productPage||isCart||invalid"));
  assert.ok(!menu.includes('<img')&&!menu.includes('vellor-category-tile'));
  assert.ok(css.includes('.vellor-mega-menu[hidden]')&&css.includes('@media(max-width:760px)'));
 });
