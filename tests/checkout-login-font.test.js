@@ -46,7 +46,9 @@ test('login e registro retomam checkout após sessão criada, com destino fixo i
 });
 test('Inter carrega com fonte variável sem alterar tamanhos CSS da última versão',()=>{
  const styles=[read('public/vellor-approved.css'),read('app/globals.css')];
- for(const css of styles){assert.ok(css.includes('fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap'));assert.ok(css.includes('font-optical-sizing:auto'));}
+ for(const css of styles)assert.ok(css.includes('font-optical-sizing:auto'));
+ assert.ok(styles[1].includes('fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap'));
+ assert.match(read('public/vitrine.html'),/href="https:\/\/fonts\.googleapis\.com\/css2\?family=Inter:wght@100\.\.900&amp;display=swap" rel="stylesheet"/);
  assert.ok(read('public/vitrine.html').includes('fonts.gstatic.com'));
 });
 
