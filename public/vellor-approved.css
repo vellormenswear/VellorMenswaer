@@ -550,3 +550,15 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
  .vellor-product-page .detail-info{padding:22px 0 12px}
  .vellor-product-page .detail-info h1{font-size:27px}
 }
+
+/* Use the existing seasonal brand gradient; never tint the actual product photographs. */
+.vellor-product-page .detail-info .primary-btn,
+.vellor-product-page .detail-info .buy-now{background:var(--vll-brand-gradient);color:#fff;border:1px solid var(--season-right,#401328)}
+.vellor-product-page .detail-info .primary-btn:hover:not(:disabled),
+.vellor-product-page .detail-info .buy-now:hover:not(:disabled){filter:brightness(1.12)}
+.vellor-product-page .detail-info .primary-btn:disabled,
+.vellor-product-page .detail-info .buy-now:disabled{opacity:.55;cursor:not-allowed}
+.vellor-product-page .detail-info .price{border-bottom:3px solid transparent;border-image:var(--vll-brand-gradient) 1}
+.vellor-product-page .variant-pill.active,
+.vellor-product-page .detail-gallery button.selected{border:2px solid transparent;background:linear-gradient(#faf9f6,#faf9f6) padding-box,var(--vll-brand-gradient) border-box;color:#243a2d}
+.vellor-product-page .vellor-product-crumb{border-bottom:2px solid transparent;border-image:var(--vll-brand-gradient) 1;padding-bottom:12px}
