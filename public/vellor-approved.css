@@ -520,3 +520,33 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
  html.vellor-product-zoom body.lock { overflow: visible; }
  html.vellor-product-zoom dialog#product-modal .detail-modal { overscroll-behavior: auto; }
 }
+
+/* Dedicated product page: normal document flow, no dialog or scroll lock. */
+.vellor-detail-media{min-width:0}
+.vellor-product-page{padding-top:24px;padding-bottom:56px;max-width:1510px;margin-inline:auto}
+.vellor-product-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;line-height:1.5;color:#526054;margin-bottom:24px}
+.vellor-product-crumb a{text-decoration:underline;text-underline-offset:3px}
+.vellor-product-page .detail-modal{width:100%;max-height:none;overflow:visible;box-shadow:none;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:36px;background:transparent;align-items:start}
+.vellor-product-page .vellor-detail-media{display:flex;flex-direction:row-reverse;align-items:flex-start;gap:12px}
+.vellor-product-page .detail-photo{flex:1;min-width:0;min-height:0;height:auto;background:#f2f1ed}
+.vellor-product-page .detail-photo .photo{height:auto;aspect-ratio:4/5}
+.vellor-product-page .detail-gallery{flex:0 0 68px;display:flex;flex-direction:column;gap:8px;margin:0}
+.vellor-product-page .detail-gallery button{width:68px;height:80px}
+.vellor-product-page .detail-info{padding:12px 0 24px}
+.vellor-product-page .detail-info h1{font:normal clamp(26px,3vw,38px)/1.18 Georgia,serif;color:#1b3327;margin:16px 0}
+.vellor-product-page .minor-note{font-size:13px;color:#526054}
+.vellor-product-back{font-size:12px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.vellor-product-page .modal-actions{margin-bottom:28px}
+#vellor-product-status{padding:12px;border:1px solid #d8d8cf;margin-bottom:16px}
+@media(max-width:760px){
+ .vellor-product-page{padding-top:16px;padding-bottom:32px}
+ .vellor-product-crumb{margin-bottom:12px;font-size:11px}
+ .vellor-product-page .detail-modal{display:block}
+ .vellor-product-page .vellor-detail-media{flex-direction:column;gap:8px}
+ .vellor-product-page .detail-photo{width:100%}
+ .vellor-product-page .detail-photo .photo{aspect-ratio:1/1}
+ .vellor-product-page .detail-gallery{flex:auto;flex-direction:row;flex-wrap:nowrap;max-width:100%;overflow:auto;padding:2px}
+ .vellor-product-page .detail-gallery button{flex:0 0 58px;width:58px;height:66px}
+ .vellor-product-page .detail-info{padding:22px 0 12px}
+ .vellor-product-page .detail-info h1{font-size:27px}
+}
