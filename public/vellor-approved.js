@@ -499,11 +499,16 @@ function decodeCatalogPage(page){
  for(const c of page.columns)if(!Array.isArray(c.values)||!Array.isArray(c.indexes)||c.indexes.length!==page.count||c.indexes.some(i=>!Number.isSafeInteger(i)||i<0||i>=c.values.length))throw Error('Resposta de catálogo inválida');
  return {...page,products:Array.from({length:page.count},(_,i)=>Object.fromEntries(page.fields.map((key,j)=>[key,page.columns[j].values[page.columns[j].indexes[i]]])))};
 }
-async function fetchCatalogPages(){
+async function fetchInitialCatalogResource(url,initial=false){
+ const pending=initial?window.__vellorInitialRequests?.[url]:null;
+ if(pending){delete window.__vellorInitialRequests[url];const response=await pending;if(response?.ok)return response;}
+ return fetch(url,{cache:'no-store'});
+}
+async function fetchCatalogPages(initial=false){
  const products=[],seen=new Set();let cursor=null;
  do{
   const params=new URLSearchParams({limit:'60',format:'compact'});if(cursor)params.set('cursor',cursor);
-  const r=await fetch('/api/catalog?'+params,{cache:'no-store'});if(!r.ok)throw Error('Catálogo indisponível');
+  const r=await fetchInitialCatalogResource('/api/catalog?'+params,initial&&!cursor);if(!r.ok)throw Error('Catálogo indisponível');
   const page=decodeCatalogPage(await r.json());
   products.push(...page.products);
   cursor=page.next_cursor||null;
@@ -516,7 +521,7 @@ function refreshCatalog(initial=false){
  if(catalogRequest){catalogRefreshQueued=true;return catalogRequest;}
  catalogRequest=(async()=>{
   try{
-   const [data,cats]=await Promise.all([fetchCatalogPages(),initial?fetch('/api/catalog/categories',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):null]);
+   const [data,cats]=await Promise.all([fetchCatalogPages(initial),initial?fetchInitialCatalogResource('/api/catalog/categories',true).then(r=>r.ok?r.json():null).catch(()=>null):null]);
    if(cats?.hierarchy_ready&&Array.isArray(cats.categories)){categoryTree=cats.categories;categoryTreeReady=true;resolveCategoryRoute();active=pageLeaf||pageParent||'Todos';}
    hydrateProducts(data.products);if(initial){ts('catalog.loaded',{item_count:data.products.length});const params=new URLSearchParams(location.search),landing=location.pathname.match(/^\/produto\/([^/]+)\/([^/]+)\/?$/),slug=landing?decodeURIComponent(landing[1]):params.get('produto'),sku=landing?decodeURIComponent(landing[2]):params.get('sku');if(slug&&productsBySlug.get(slug)?.some(p=>p.sku===sku)){if(landing){const modal=document.getElementById('product-modal');modal.removeAttribute('open');modal.removeAttribute('style')}showProduct(slug,sku);if(landing){const sizes=sizesFor(selected),size=params.get('tamanho')||(sizes.length===1?sizes[0]:'');if(sizes.includes(size)){selectedSize=size;renderModal();}}}}
   }catch(e){if(!catalogLoaded){catalogFailed=true;render();if(location.hash==='#carrinho')renderCart();te('catalog.failed','CATALOG_LOAD_FAILED',e.message);}}
