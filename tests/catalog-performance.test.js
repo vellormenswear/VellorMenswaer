@@ -9,7 +9,7 @@ test('compact catalog preserves every field and variant in original order, inclu
 test('malformed compact payload is rejected rather than omitting variants',()=>{const p=packCatalog([{sku:'a',slug:'x'}]);p.columns[0].indexes[0]=999;assert.throws(()=>decode(p),/inválida/);assert.throws(()=>decode({format:CATALOG_FORMAT,count:1,fields:['__proto__'],columns:[]}),/inválida/)});
 test('first cards paint once and append in order; same render or filter changes cannot duplicate cards',()=>{
  const timers=[],body={innerHTML:'',dataset:{},insertAdjacentHTML(_,s){this.innerHTML+=s}};
- const paintSource=js.slice(js.indexOf('let firstCatalogPaint='),js.indexOf('function render(){const featured='));
+ const paintSource=js.slice(js.indexOf('let firstCatalogPaint='),js.indexOf('function render(){'));
  const paint=new Function('setTimeout',paintSource+';return paintCatalogCards')((fn)=>timers.push(fn));
  const cards=Array.from({length:31},(_,i)=>'<p>'+i+'</p>'),markup=cards.join('');
  paint(body,markup,cards);assert.equal(body.innerHTML,cards.slice(0,8).join(''));timers.shift()();assert.equal(body.innerHTML,cards.slice(0,20).join(''));timers.shift()();assert.equal(body.innerHTML,markup);assert.equal(body.dataset.renderedMarkup,markup);
