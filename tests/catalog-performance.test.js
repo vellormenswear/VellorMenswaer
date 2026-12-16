@@ -24,3 +24,5 @@ test('variation URL updates without a document navigation',()=>{const start=js.i
 
 test('public listing omits detail fields and uses scoped photos while default API remains complete',()=>{const route=readFileSync('app/api/catalog/route.js','utf8');assert.match(route,/listing\?240:60/);assert.match(route,/JOIN selected_models sm ON sm.id=pi.product_id/);assert.match(route,/CASE WHEN \$8::boolean THEN NULL ELSE p.description/);assert.match(js,/if\(!productPage\)params.set\('view','listing'\)/);});
 test('session cache stores only public listing and checkout requires live verification',()=>{assert.match(js,/sessionStorage.setItem\(catalogSessionKey,raw\)/);assert.match(js,/hydrateProducts\(d.rows,false\)/);assert.match(js,/if\(!catalogVerified\|\|!catalogLoaded\|\|catalogFailed/);assert.match(js,/rememberStorefront\(\);location.assign\(productPath/);});
+
+test('secondary card photo waits for hover or swipe while original fallback is preserved',()=>{assert.match(js,/data-vellor-deferred-src/);assert.match(js,/if\(dx<0\)requestCardReverse\(start.el\)/);assert.match(js,/img.src=src/);assert.match(js,/data-vellor-original/);});
