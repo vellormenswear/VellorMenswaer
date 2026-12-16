@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {packCatalog,CATALOG_FORMAT} from '../lib/catalog-wire.mjs';
+import {Script} from 'node:vm';import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {packCatalog,CATALOG_FORMAT} from '../lib/catalog-wire.mjs';
 const js=readFileSync('public/vellor-approved.js','utf8');
 const source=js.slice(js.indexOf('function decodeCatalogPage('),js.indexOf('async function fetchCatalogPages('));
 const decode=new Function(source+';return decodeCatalogPage')();
@@ -26,3 +26,6 @@ test('public listing omits detail fields and uses scoped photos while default AP
 test('session cache stores only public listing and checkout requires live verification',()=>{assert.match(js,/sessionStorage.setItem\(catalogSessionKey,raw\)/);assert.match(js,/hydrateProducts\(d.rows,false\)/);assert.match(js,/if\(!catalogVerified\|\|!catalogLoaded\|\|catalogFailed/);assert.match(js,/rememberStorefront\(\);location.assign\(productPath/);});
 
 test('secondary card photo waits for hover or swipe while original fallback is preserved',()=>{assert.match(js,/data-vellor-deferred-src/);assert.match(js,/if\(dx<0\)requestCardReverse\(start.el\)/);assert.match(js,/img.src=src/);assert.match(js,/data-vellor-original/);});
+
+test('storefront and seasonal scripts parse as complete JavaScript',()=>{for(const path of ['public/vellor-approved.js','public/vellor-catalog-start.js','public/vellor-seasonal-scenes.js'])assert.doesNotThrow(()=>new Script(readFileSync(path,'utf8')));});
+test('restoring browser history refreshes cart from storage before revalidation',()=>{assert.match(js,/if\(e.persisted\)\{try\{const stored=JSON.parse\(localStorage.getItem\('goston-cart-preview'\)/);assert.match(js,/event.preventDefault\(\);history.back\(\)/);});

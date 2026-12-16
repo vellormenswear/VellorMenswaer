@@ -9,10 +9,10 @@ const storefront=read('public/vellor-approved.js');
 const source=storefront.slice(storefront.indexOf('async function goCheckout(){'),storefront.indexOf('function applyCoupon(){'));
 assert.ok(source.startsWith('async function goCheckout()'));
 
-async function attempt(user,fetchOk=true,available=true){
+async function attempt(user,fetchOk=true,available=true,verified=true){
  let destination='',stored=0;
  const button={disabled:false,setAttribute(){},removeAttribute(){}};
- const context={tr(){},ts(){},te(){},trOk(){},trError(){},cart:[{sku:'ITEM-1',qty:1}],catalogLoaded:true,catalogFailed:false,bySku(){return available?{sku:'ITEM-1'}:undefined},save(){stored++},document:{getElementById(){return button}},window:{location:{assign(v){destination=v}}},fetch:async()=>({ok:fetchOk,json:async()=>({user})})};
+ const context={tr(){},ts(){},te(){},trOk(){},trError(){},cart:[{sku:'ITEM-1',qty:1}],catalogLoaded:true,catalogVerified:verified,catalogFailed:false,bySku(){return available?{sku:'ITEM-1'}:undefined},save(){stored++},document:{getElementById(){return button}},window:{location:{assign(v){destination=v}}},fetch:async()=>({ok:fetchOk,json:async()=>({user})})};
  vm.runInNewContext(source,context);
  await vm.runInNewContext('goCheckout()',context);
  return {destination,stored,button};
@@ -53,3 +53,5 @@ test('Inter carrega com fonte variável sem alterar tamanhos CSS da última vers
 });
 
 test('checkout não redireciona se o produto deixou de estar disponível',async()=>{const result=await attempt({role:'customer'},true,false);assert.equal(result.destination,'');assert.equal(result.stored,0)});
+
+test('checkout bloqueia catálogo restaurado até verificar dados atuais',async()=>{const result=await attempt({role:'customer'},true,true,false);assert.equal(result.destination,'');assert.equal(result.stored,0);});
