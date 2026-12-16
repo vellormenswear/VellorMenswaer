@@ -542,6 +542,7 @@ window.addEventListener('hashchange',syncCartRoute);
 try{coupon=sessionStorage.getItem('pg-goston-cupom')||''}catch{}
 // Reuse only public catalog fields in this tab; never persist customer/session data.
 const catalogSessionKey='vellor-public-catalog-v3',storefrontReturnKey='vellor-storefront-return-v3',sessionMaxAge=30*60*1000;
+let catalogSessionSaved=false;
 const listingFields=['sku','name','slug','department','fashion_styles','category','category_slug','parent_slug','parent_category','variant','price_brl','pix_price_brl','regular_price_brl','promotion_discount_cents','sizes','shipping_at_checkout','preparation_days','delivery_days_min','delivery_days_max','delivery_days','image_url','model_cover_url','showcase_image_url','showcase_kind','back_image_url','shipping','affiliate_original','stock_unavailable'];
 function packSessionCatalog(rows){
  const columns=listingFields.map(k=>{const values=[],indexes=[],map=new Map();for(const p of rows){const v=p[k]??null,key=JSON.stringify(v);if(!map.has(key)){map.set(key,values.length);values.push(v);}indexes.push(map.get(key));}return {values,indexes};});
@@ -549,7 +550,7 @@ function packSessionCatalog(rows){
 }
 function saveCatalogSession(){
  if(productPage||!catalogVerified||!categoryTreeReady)return;
- try{const raw=JSON.stringify({at:Date.now(),packed:packSessionCatalog(PRODUCTS),categories:categoryTree,ranks:[...featuredRanks]});if(raw.length<=3500000)sessionStorage.setItem(catalogSessionKey,raw);}catch{}
+ try{const raw=JSON.stringify({at:Date.now(),packed:packSessionCatalog(PRODUCTS),categories:categoryTree,ranks:[...featuredRanks]});if(raw.length<=3500000){sessionStorage.setItem(catalogSessionKey,raw);catalogSessionSaved=true;}}catch{}
 }
 function readCatalogSession(){
  try{const raw=sessionStorage.getItem(catalogSessionKey);if(!raw||raw.length>3500000)return null;const d=JSON.parse(raw);if(!Number.isFinite(d.at)||Date.now()-d.at>sessionMaxAge||d.at>Date.now()||!Array.isArray(d.categories)||!Array.isArray(d.ranks))return null;const rows=decodeCatalogPage(d.packed).products;if(rows.some(p=>!p||typeof p.sku!=='string'||typeof p.slug!=='string'||!available(p)))return null;return {...d,rows};}catch{return null;}
@@ -637,7 +638,7 @@ if(!productPage||!selected){if(restoredCatalog)requestAnimationFrame(()=>setTime
 refreshAffiliateSession();
 window.addEventListener('pageshow',e=>{if(e.persisted){affiliateApproved=false;syncAffiliateCoupon();if(catalogLoaded){render();if(selected&&productDetailVisible())renderModal();if(location.hash==='#carrinho')renderCart();}refreshAffiliateSession();refreshCatalog(false);}});
 window.addEventListener('vellor:campaignchange',()=>refreshCatalog(false));
-window.addEventListener('pagehide',()=>{if(!productPage)rememberStorefront();});
+window.addEventListener('pagehide',()=>{if(!productPage){rememberStorefront();if(!catalogSessionSaved)saveCatalogSession();}});
 
  // On touch devices, horizontal gestures switch the two images; vertical scrolling is unaffected.
  let photoTouch=null;

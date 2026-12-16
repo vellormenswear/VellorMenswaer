@@ -563,6 +563,3 @@ html[data-department-initializing] .site-header::before,html[data-department-ini
 .vellor-product-page .detail-gallery button.selected{border:2px solid transparent;background:linear-gradient(#faf9f6,#faf9f6) padding-box,var(--vll-brand-gradient) border-box;color:#243a2d}
 .vellor-product-page .vellor-product-crumb{border-bottom:2px solid transparent;border-image:var(--vll-brand-gradient) 1;padding-bottom:12px}
 
-/* A large catalog must not force mobile browsers to lay out and paint offscreen cards. */
-@supports(content-visibility:auto){#grid>.card{content-visibility:auto;contain-intrinsic-block-size:auto 480px}}
-@media(max-width:760px){@supports(content-visibility:auto){#grid>.card{contain-intrinsic-block-size:auto 320px}}}
