@@ -317,7 +317,7 @@ function syncVariantUrl(){
  const url=new URL(location.href);url.pathname=productPath(selected.slug,selected.sku);
  if(selectedSize)url.searchParams.set('tamanho',selectedSize);else url.searchParams.delete('tamanho');
  if(url.href!==location.href)history.replaceState(history.state,'',url.pathname+url.search+url.hash);
- const canonical=document.querySelector('link[rel="canonical"]');if(canonical)canonical.href=url.origin+url.pathname+(selectedSize?'?'+new URLSearchParams({tamanho:selectedSize}):'');
+ const canonical=document.querySelector('link[rel="canonical"]');if(canonical){const canonicalUrl=new URL(canonical.href);canonicalUrl.pathname=url.pathname;canonicalUrl.search=selectedSize?'?'+new URLSearchParams({tamanho:selectedSize}):'';canonicalUrl.hash='';canonical.href=canonicalUrl.href;}
  document.title=selected.name+' — '+[selected.variant,selectedSize].filter(Boolean).join(' · ')+' | VellorWear';
  const ld=document.querySelector('script[type="application/ld+json"]');
  if(ld){try{const schema=JSON.parse(ld.textContent);if(schema['@type']==='Product'){schema.name=selected.name;schema.sku=selected.sku;schema.color=selected.variant;schema.description=selected.description||selected.name;schema.image=[...new Set([selected.image_url,selected.back_image_url,...(Array.isArray(selected.original_gallery)?selected.original_gallery:[])].filter(Boolean))].map(src=>new URL(src,url.origin).href);if(selectedSize)schema.size=selectedSize;else delete schema.size;schema.offers={...schema.offers,url:canonical?.href||url.href,price:selected.price_brl.toFixed(2),availability:'https://schema.org/InStock'};ld.textContent=JSON.stringify(schema);}}catch{}}
