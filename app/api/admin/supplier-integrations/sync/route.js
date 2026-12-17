@@ -12,6 +12,6 @@ export async function POST(req){try{
  const other=exists?(await sql("SELECT i.supplier_id AS id,s.business_name AS name FROM supplier_api_integrations i JOIN suppliers s ON s.id=i.supplier_id WHERE i.enabled AND s.status='active' AND s.launch_archived_at IS NULL ORDER BY i.last_attempt_at NULLS FIRST")).rows:[];
  const all=[{name:'YouDraw',id:'youdraw'},...other];
  const started=Date.now();const result=await syncProviders(all,(p,deadline)=>p.id==='youdraw'?syncYouDrawCatalog(()=>db().connect(),{force:input.manual===true}):syncSupplierApi(()=>db().connect(),p.id,{force:input.manual===true,deadline}));
- if((result.created||result.updated)&&process.env.VELLOR_IMAGES_S3_ENDPOINT)after(()=>refreshClothingPhotosSafely(sql,{deadline:Math.min(started+285000,Date.now()+40000)}));
+ if((result.created||result.updated)&&process.env.VELLOR_IMAGES_S3_ENDPOINT)after(async()=>{const deadline=Math.min(started+285000,Date.now()+40000);const ids=result.providers.flatMap(p=>p.changedProductIds||[]);if(result.providers.some(p=>p.name!=='YouDraw'&&(p.created||p.updated)))await refreshClothingPhotosSafely(sql,{deadline});else for(const productId of ids){if(Date.now()>=deadline)break;await refreshClothingPhotosSafely(sql,{productId,deadline});}});
  return ok(result);
 }catch(e){return fail(e)}}
