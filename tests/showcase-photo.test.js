@@ -15,7 +15,7 @@ test('showcase save validates product ownership, preserves omitted choice, and a
  await saveShowcasePhoto(db,'product',null,ensure);assert.match(calls.at(-1).sql,/showcase_photo=NULL/);
 });
 test('selected back becomes first on the card, without changing original checkout image or filtered color',()=>{
- const js=readFileSync('public/vellor-approved.js','utf8'),start=js.indexOf('function cardPhoto('),end=js.indexOf('\n',start);
+ const js=readFileSync('public/vellor-approved.js','utf8'),start=js.indexOf('const backFirstShirts='),end=js.indexOf('\n',js.indexOf('function cardPhoto(',start));
  const rows=[{sku:'b',image_url:front,back_image_url:back,showcase_image_url:back,showcase_kind:'back'},{sku:'w',image_url:white}];
  const fn=vm.runInNewContext(js.slice(start,end)+';cardPhoto',{groupFor:()=>rows});
  const p=fn({matching:rows},rows[0],false);assert.equal(p.image_url,back);assert.equal(p.back_image_url,front);assert.equal(p.back_photo_label,'Frente');assert.equal(rows[0].image_url,front);
@@ -29,3 +29,5 @@ test('showcase preference is separate from original images and supplier sync',()
  for(const path of ['lib/admin-catalog-service.js','lib/youdraw-admin-listing.js','lib/youdraw-review.js','lib/supplier-listings.js'])assert.match(read(path),/await saveShowcasePhoto/);
  for(const path of ['components/ProductEditor.jsx','components/PendingProducts.jsx'])assert.match(read(path),/<ShowcasePhotoPicker/);
 });
+
+test('requested shirts use same-color rear image without mutating original; other shirts and missing rear retain existing behavior',()=>{const js=readFileSync('public/vellor-approved.js','utf8'),start=js.indexOf('const backFirstShirts='),end=js.indexOf('\n',js.indexOf('function cardPhoto(',start));const name='Camiseta Oversized VellorWear -• Fuji & Waves';const a={name,sku:'a',image_url:front,back_image_url:back},b={name,sku:'b',image_url:white,back_image_url:extra};const fn=vm.runInNewContext(js.slice(start,end)+';cardPhoto',{groupFor:()=>[a,b]});assert.equal(fn({matching:[b]},b,true).image_url,extra);assert.equal(fn({matching:[a]},a,false).back_image_url,front);assert.equal(a.image_url,front);const missing={name,image_url:white};assert.equal(fn({matching:[missing]},missing,true),missing);const other={...a,name:'Outra camiseta'};assert.equal(fn({matching:[other]},other,true),other);});
