@@ -44,7 +44,7 @@ export default function Admin(){const [user,setUser]=useState(null),[loading,set
   try{
    const r=await api('admin/supplier-integrations/sync','POST',{manual:true});
    invalidateReads();await load('products');
-   const summary=(r.providers||[]).map(p=>p.name+': '+(p.busy?'sincronização já em andamento':p.recent?'consulta recente':(p.created||0)+' novo(s), '+(p.updated||0)+' atualizado(s), '+(p.unchanged||0)+' sem alteração'+(p.failed?', '+p.failed+' com falha':''))).join(' · ');
+   const summary=(r.providers||[]).map(p=>p.name+': '+(p.busy?'sincronização já em andamento':p.recent?'consulta recente':(p.created||0)+' novo(s), '+(p.updated||0)+' atualizado(s), '+(p.unchanged||0)+' sem alteração'+(p.failed?', '+p.failed+' com falha':'')+(p.deferred?', '+p.deferred+' pendente(s)':''))).join(' · ');
    if(tabRef.current==='products')note(summary||'Consulta concluída; confira a listagem atualizada.');
   }catch(e){if(tabRef.current==='products')note('Falha ao atualizar fornecedores: '+e.message);}
   finally{productSyncLock.current=false;setProductSyncing(false);}
