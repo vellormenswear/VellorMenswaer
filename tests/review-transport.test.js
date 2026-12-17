@@ -17,7 +17,8 @@ test('catalog synchronization yields to other transactions and never marks missi
  const s=readFileSync('lib/youdraw-catalog-sync.mjs','utf8');
  assert.match(s,/pg_try_advisory_xact_lock\(8033340\)/);
  assert.match(s,/if\(!lock.acquired\)\{await db.query\('ROLLBACK'\);inTx=false;failed\+\+;continue;\}/);
- assert.match(s,/if\(!failed\)\{await db.query\('BEGIN'\)/);
+ assert.match(s,/if\(!failed&&!deferred\)\{await db.query\('BEGIN'\)/);
+ assert.match(s,/if\(!incremental\)await db.query\("UPDATE product_variants/);
  assert.match(s,/idle_in_transaction_session_timeout/);
  assert.match(s,/claim_until=clock_timestamp\(\)\+interval '2 minutes'/);
  for(const path of ['app/api/admin/youdraw/sync/route.js','app/api/cron/youdraw-catalog/route.js'])assert.match(readFileSync(path,'utf8'),/maxDuration=300/);
