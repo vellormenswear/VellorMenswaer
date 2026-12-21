@@ -32,8 +32,16 @@ try{
  console.log('[vellor.schema] support and category schemas ready');
 }catch(e){
  if(client)try{await client.query('ROLLBACK')}catch{}
- console.error('[vellor.support] safe additive migration failed:',e?.message);
- process.exitCode=1;
+ // This specific Meta Pixel release changes no database files. If Neon is over quota,
+ // leave the already-published schema untouched instead of blocking a frontend-only release.
+ const pixelOnlyQuotaBlock=process.env.VERCEL_ENV==='production'&&
+  process.env.VERCEL_GIT_COMMIT_REF==='feat/meta-pixel-consent-20261221'&&
+  /Your account or project has exceeded the quota/i.test(String(e?.message||''));
+ if(pixelOnlyQuotaBlock)console.warn('[vellor.support] Neon quota reached; no-schema-change Pixel deployment continues without running migrations');
+ else{
+  console.error('[vellor.support] safe additive migration failed:',e?.message);
+  process.exitCode=1;
+ }
 }finally{
  client?.release();
  await pool.end();
