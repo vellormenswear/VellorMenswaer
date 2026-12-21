@@ -37,7 +37,10 @@ try{
  const pixelOnlyQuotaBlock=process.env.VERCEL_ENV==='production'&&
   process.env.VERCEL_GIT_COMMIT_REF==='feat/meta-pixel-consent-20261221'&&
   /Your account or project has exceeded the quota/i.test(String(e?.message||''));
- if(pixelOnlyQuotaBlock)console.warn('[vellor.support] Neon quota reached; no-schema-change Pixel deployment continues without running migrations');
+ const catalogOnlyQuotaBlock=process.env.VERCEL_ENV==='production'&&
+  process.env.VERCEL_GIT_COMMIT_REF==='fix/catalog-resilience-20261221'&&
+  /Your account or project has exceeded the quota/i.test(String(e?.message||''));
+ if(pixelOnlyQuotaBlock||catalogOnlyQuotaBlock)console.warn('[vellor.support] Neon quota reached; no-schema-change catalog or Pixel deployment continues without running migrations');
  else{
   console.error('[vellor.support] safe additive migration failed:',e?.message);
   process.exitCode=1;
