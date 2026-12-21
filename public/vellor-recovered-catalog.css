@@ -1,0 +1,26 @@
+/* Keep the native storefront design in catalogue-continuity mode. */
+.vellor-recovery-notice{
+ margin:0 0 10px;padding:11px 15px;border:1px solid #deddd4;
+ background:#f6f5f0;color:#556357;border-radius:6px;
+ font:500 12px/1.6 Inter,Arial,sans-serif;
+}
+.vellor-recovery-card .card-name{cursor:default}
+.vellor-recovery-card .card-name:hover{color:#24352b}
+.vellor-recovery-card .card-action{
+ display:block;cursor:default;text-decoration:none;color:#807e73;
+ font-size:10px;letter-spacing:.9px;
+}
+.vellor-recovery-card .card-action:hover{text-decoration:none}
+.vellor-recovery-status{
+ display:inline-block;margin-top:7px;color:#756e5c;
+ font-size:10px;letter-spacing:.35px;
+}
+.vellor-recovery-details{font:400 11px/1.65 Inter,Arial,sans-serif;color:#526253;margin-top:9px;width:100%}
+.vellor-recovery-details summary{cursor:pointer;color:#31513f;font-weight:600}
+.vellor-recovery-details p{margin:9px 0 3px;word-break:break-word}
+.vellor-recovery-details strong{font-weight:600}
+@media(max-width:600px){
+ .vellor-recovery-notice{margin:0 5px 10px;font-size:11px}
+ .vellor-recovery-card .card-action{font-size:9px;letter-spacing:.1px}
+ .vellor-recovery-card .card-name{font-size:16px}
+}
