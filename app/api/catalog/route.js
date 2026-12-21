@@ -7,6 +7,8 @@ import {catalogDepartment} from '@/lib/departments.mjs';
 import {sql} from '@/lib/db';import {ok,fail,HttpError} from '@/lib/http';
 import {CATALOG_IMAGE,CATALOG_FROM,CATALOG_WHERE,CATALOG_SORT_TIME,CATALOG_CURSOR_TIME,parseCatalogPage} from '@/lib/catalog-query.mjs';
 import {packCatalog} from '@/lib/catalog-wire.mjs';
+import {NextResponse,after} from 'next/server';
+import {readCatalogReplica,saveCatalogReplica} from '@/lib/catalog-replica.mjs';
 // Read the same gallery choices once per product/variant, not once for each repeated join.
 const FAST_FROM=CATALOG_FROM.replace(/LEFT JOIN LATERAL \(SELECT url FROM product_images[\s\S]+?cover ON true/,'LEFT JOIN catalog_covers cover ON cover.product_id=p.id');
 const FAST_SHOWCASE=SHOWCASE_IMAGE.replace(backPhotoSelect,'catalog_back.url');
@@ -43,5 +45,13 @@ export async function GET(req){try{
  const last=r.rows.at(-1),next_cursor=last?._has_more?last._cursor_time+'|'+last._model_id:null;
  let products=r.rows.map(({_model_id,_cursor_time,_has_more,_affiliate_supplier,_affiliate_category,_pix_cents,_unit_cents,_cost_cents,...x})=>{const plan=_pix_cents<_unit_cents&&_unit_cents>_cost_cents?pixPlan([{total:_unit_cents,subtotal:_unit_cents,cost:_cost_cents,items:[{unit_cents:_unit_cents,pix_unit_cents:_pix_cents,qty:1}]}]):{floor:0};return {...x,affiliate_original:affiliateOriginal({supplier_id:_affiliate_supplier,category_id:_affiliate_category}),pix_price_brl:plan.floor>0?(_unit_cents-plan.floor)/100:null,regular_price_brl:Number(x.regular_price_brl),price_brl:x.price_brl===null?null:Number(x.price_brl),base_price_brl:x.base_price_brl===null?null:Number(x.base_price_brl),image_data:x.image_url||null,delivery_days:x.delivery_days_min===null||x.delivery_days_max===null?null:[Number(x.preparation_days||0)+Number(x.delivery_days_min),Number(x.preparation_days||0)+Number(x.delivery_days_max)]}});
  if(listing)products=products.map(({description,original_gallery,image_data,base_price_brl,...card})=>card);
- return ok(new URL(req.url).searchParams.get('format')==='compact'?packCatalog(products,next_cursor):{products,next_cursor,has_more:!!next_cursor});
-}catch(e){return fail(e)}}
+ const data=new URL(req.url).searchParams.get('format')==='compact'?packCatalog(products,next_cursor):{products,next_cursor,has_more:!!next_cursor};
+ if(products.length)after(()=>saveCatalogReplica(req.url,data));
+ return NextResponse.json(data,{headers:{'Cache-Control':'public, s-maxage=300, stale-while-revalidate=86400','X-Vellor-Catalog-Source':'canonical'}});
+}catch(e){
+ if(!(e instanceof HttpError)){
+  const fallback=await readCatalogReplica(req.url);
+  if(fallback)return NextResponse.json(fallback,{headers:{'Cache-Control':'public, s-maxage=300, stale-while-revalidate=86400','X-Vellor-Catalog-Source':'replica'}});
+ }
+ return fail(e);
+}}
