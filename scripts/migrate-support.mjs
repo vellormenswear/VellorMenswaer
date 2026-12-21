@@ -38,7 +38,7 @@ try{
   process.env.VERCEL_GIT_COMMIT_REF==='feat/meta-pixel-consent-20261221'&&
   /Your account or project has exceeded the quota/i.test(String(e?.message||''));
  const catalogOnlyQuotaBlock=process.env.VERCEL_ENV==='production'&&
-  process.env.VERCEL_GIT_COMMIT_REF==='fix/catalog-resilience-20261221'&&
+  ['fix/catalog-resilience-20261221','feat/official-organized-recovery-20261221'].includes(process.env.VERCEL_GIT_COMMIT_REF)&&
   /Your account or project has exceeded the quota/i.test(String(e?.message||''));
  if(pixelOnlyQuotaBlock||catalogOnlyQuotaBlock)console.warn('[vellor.support] Neon quota reached; no-schema-change catalog or Pixel deployment continues without running migrations');
  else{
