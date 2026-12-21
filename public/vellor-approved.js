@@ -606,7 +606,7 @@ function decodeCatalogPage(page){
 async function fetchInitialCatalogResource(url,initial=false){
  const pending=initial?window.__vellorInitialRequests?.[url]:null;
  if(pending){delete window.__vellorInitialRequests[url];const response=await pending;if(response?.ok)return response;}
- return fetch(url,{cache:'no-store'});
+ return fetch(url,{cache:'default'});
 }
 async function fetchCatalogPages(initial=false,slug=null){
  const products=[],seen=new Set();let cursor=null;
