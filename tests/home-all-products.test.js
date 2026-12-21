@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const js=readFileSync('public/vellor-approved.js','utf8');
 const fn=js.slice(js.indexOf('function selectFeatured('),js.indexOf('function isFeaturedView('));
 const select=vm.runInNewContext(fn+'\nselectFeatured');
-test('home lists all models from both departments, without category limits',()=>{
+test('category round-robin helper retains all supplied models when used by collections',()=>{
  const items=Array.from({length:12},(_,i)=>({slug:'item-'+i,department:i%2?'feminino':'masculino',root:i===11?'uncategorized':'vestuario',rank:i}));
  const out=select(items,['vestuario'],p=>p.root,p=>p.rank);
  assert.equal(out.length,12);
@@ -15,10 +15,12 @@ test('home lists all models from both departments, without category limits',()=>
  assert.notEqual(out[0].root,out[1].root);
  assert.equal(select([...items,items[0]],[],p=>p.root,p=>p.rank).length,12);
 });
-test('home keeps existing availability and department filters with native scrolling',()=>{
+test('home limits featured models to R$59.90 classic oversized and preserves department filters',()=>{
  assert.match(js,/const departmentMatches=p=>!department\|\|p.department===department/);
- assert.match(js,/allItems\.filter\(m=>groupFor\(m\)\.some\(available\)\)/);
- assert.match(js,/const featured=isFeaturedView\(\)/);
+ assert.match(js,/const featured=isFeaturedView\(\),allItems=modelsSorted\(\)/);
+ assert.match(js,/allItems\.filter\(m=>\/\^Camiseta Oversized VellorWear/);
+ assert.match(js,/Math\.abs\(v\.price_brl-59\.9\)<0\.005/);
+ assert.match(js,/\.reverse\(\)\.map\(m=>/);
 });
 
 test('first round gives each available product type one slot before repeats and alternates departments when possible',()=>{
@@ -37,7 +39,7 @@ test('first round gives each available product type one slot before repeats and 
  assert.equal(out.length,items.length);
  assert.equal(select(items.filter(p=>p.root==='camisas'),[],p=>p.root,p=>p.rank).length,3);
  assert.equal(select([],[],p=>p.root,p=>p.rank).length,0);
- assert.match(js,/m=>categoryKeys\(m\)\.leaf,featuredRank/);
+ assert.match(js,/const items=featured\?allItems\.filter/);
 });
 
 test('home uses native document scrolling without carousel controls or snap',()=>{
