@@ -2,7 +2,6 @@ name: Official storefront regression
 on:
   push:
     branches: ['fix/restore-official-base-20261221']
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,5 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm ci
-      - run: npm test
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+      - name: Run baseline tests
+        run: npm test
