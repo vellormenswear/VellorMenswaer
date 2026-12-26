@@ -12,7 +12,7 @@
   var sent = new Set();
   function syncConsentCookie(choice){try{var suffix='; Path=/; Max-Age=15552000; SameSite=Lax; Secure';document.cookie='vellor_marketing_consent='+(choice==='accepted'?'accepted':'declined')+suffix;if(choice==='accepted'){var id=localStorage.getItem('vellor-marketing-id-v1');if(!id&&window.crypto&&window.crypto.randomUUID){id=window.crypto.randomUUID();localStorage.setItem('vellor-marketing-id-v1',id)}if(id)document.cookie='vellor_marketing_id='+id+suffix}}catch(_){}}
   function revokeServer(){try{var id=(document.cookie||'').split(';').map(function(x){return x.trim()}).find(function(x){return x.indexOf('vellor_marketing_id=')===0});if(id&&typeof fetch==='function')fetch('/api/meta/revoke',{method:'POST',credentials:'same-origin',keepalive:true}).then(function(r){if(r.ok&&savedChoice()!=='accepted'&&(document.cookie||'').split(';').map(function(x){return x.trim()}).includes(id))document.cookie='vellor_marketing_id=; Path=/; Max-Age=0; SameSite=Lax; Secure'}).catch(function(){});localStorage.removeItem('vellor-marketing-id-v1')}catch(_){}}
-  function permitted(){return !/^\\/(?:admin|api|fornecedor)(?:\\/|$)/.test(location.pathname)}
+  function permitted(){return !/^\/(?:admin|api|fornecedor)(?:\/|$)/.test(location.pathname)}
   function wantsPurchase(batch){try{return enabled&&savedChoice()==='accepted'&&permitted()&&(!batch||!localStorage.getItem('vellor-meta-event:purchase-'+batch))}catch(_){return false}}
   function ready(){try{window.dispatchEvent(new Event('vellor:meta-ready'))}catch(_){}}
   var allowed = new Set(['ViewContent','Search','AddToCart','InitiateCheckout','Purchase']);
