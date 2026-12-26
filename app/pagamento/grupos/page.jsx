@@ -12,6 +12,8 @@ export default function GroupCheckout(){const [data,setData]=useState(null),[err
   trace('checkout.groups.opened',{phase:'refresh'});let r=await fetch('/api/infinitepay/groups?'+query,{cache:'no-store',headers:{'X-Vellor-Trace-ID':window.VellorTrace?.id||''}});let j=await r.json();
   if(!r.ok)throw Error(j.error);setData(j);setError('');traceOk('checkout.groups.loaded',{group_count:j.groups.length});
   if(j.groups.length&&j.groups.every(g=>g.payment_status==='approved')){
+   if(j.meta_purchase){const {event_id,...payload}=j.meta_purchase;window.VellorMeta?.track('Purchase',payload,event_id);}
+
    const saved=sessionStorage.getItem('vellor-last-checkout-cart');const current=localStorage.getItem('goston-cart-preview');
    if(saved&&saved===current&&sessionStorage.getItem('vellor-last-checkout-id')===j.checkout_id)localStorage.removeItem('goston-cart-preview');
    try{const attempt=JSON.parse(sessionStorage.getItem('vellor-checkout-attempt')||'null');if(attempt?.checkout_id===j.checkout_id)sessionStorage.removeItem('vellor-checkout-attempt')}catch{}
