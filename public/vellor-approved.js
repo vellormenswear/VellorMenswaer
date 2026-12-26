@@ -5,6 +5,7 @@ const te=(stage,code,message,meta)=>window.VellorTrace?.error(stage,code,message
 const tid=()=>window.VellorTrace?.id||null;
 function metaProduct(name,p,qty=1){try{if(!available(p))return false;return window.VellorMeta?.track(name,{content_ids:[p.sku],content_type:'product',currency:'BRL',value:Math.round(p.price_brl*qty*100)/100,contents:[{id:p.sku,quantity:qty,item_price:p.price_brl}]})===true}catch{return false}}
 let metaViewedSku=null;
+window.addEventListener('vellor:meta-ready',()=>{try{if(productDetailVisible()&&selected&&metaViewedSku!==selected.sku&&metaProduct('ViewContent',selected))metaViewedSku=selected.sku}catch{}});
 let categoryTree=DEFAULT_CATEGORY_TREE,categoryTreeReady=false;
 const productPage=document.body.hasAttribute('data-vellor-product-page');
 const productPath=(slug,sku)=>'/produto/'+encodeURIComponent(slug)+'/'+encodeURIComponent(sku);
