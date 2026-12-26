@@ -32,7 +32,7 @@ function loadPixel(choice, pathname = '/') {
     }
   };
   runInNewContext(pixel, context);
-  return {window, injected};
+  return {window, injected, values};
 }
 
 test('Meta Pixel is linked from both storefront entry points', () => {
@@ -67,4 +67,25 @@ test('Security policy permits required Meta endpoints without opening arbitrary 
 test('Privacy policy explains Meta measurement and preference controls', () => {
   assert.match(privacy, /Píxel da Meta/);
   assert.match(privacy, /Preferências de publicidade/);
+});
+
+test('commerce tracking respects current consent and deduplicates verified purchase IDs', () => {
+  const pending=loadPixel(null);
+  const denied=loadPixel('declined');
+  assert.equal(pending.window.VellorMeta.track('AddToCart',{value:59.90}),false);
+  assert.equal(denied.window.VellorMeta.track('Purchase',{value:59.90},'purchase-test'),false);
+  const {window,values}=loadPixel('accepted');
+  assert.equal(window.VellorMeta.track('ViewContent',{content_ids:['SKU'],currency:'BRL',value:59.9,cpf:'never'}),true);
+  assert.equal(window.fbq.queue.find(x=>x[1]==='ViewContent')[2].cpf,undefined);
+  assert.equal(window.VellorMeta.track('Purchase',{value:59.9,currency:'BRL'},'purchase-test'),true);
+  assert.equal(window.VellorMeta.track('Purchase',{value:59.9,currency:'BRL'},'purchase-test'),false);
+  assert.equal(window.fbq.queue.filter(x=>x[0]==='track'&&x[1]==='Purchase').length,1);
+  assert.equal(window.fbq.queue.find(x=>x[1]==='Purchase')[3].eventID,'purchase-test');
+  assert.equal(window.VellorMeta.wantsPurchase('test'),false);
+  values.set('vellor-marketing-consent-v1','declined');
+  assert.equal(window.VellorMeta.track('Search',{}),false);
+});
+
+test('supplier portal never starts advertising tracking',()=>{
+  assert.equal(loadPixel('accepted','/fornecedor').injected.length,0);
 });
