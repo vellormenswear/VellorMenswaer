@@ -8,6 +8,21 @@
   var PIXEL_ID = '2695035374291959';
   var STORAGE_KEY = 'vellor-marketing-consent-v1';
   var enabled = false;
+  var initialized = false;
+  var sent = new Set();
+  var allowed = new Set(['ViewContent','Search','AddToCart','InitiateCheckout','Purchase']);
+  function track(name, data, eventId) {
+    try {
+      if (!enabled || savedChoice() !== 'accepted' || !allowed.has(name) || typeof window.fbq !== 'function') return false;
+      if (eventId && (sent.has(eventId) || localStorage.getItem('vellor-meta-event:'+eventId))) return false;
+      var payload = {};
+      ['content_ids','content_type','value','currency','num_items','contents','search_string'].forEach(function(k){ if (data && Object.prototype.hasOwnProperty.call(data,k)) payload[k]=data[k]; });
+      if(eventId) window.fbq('track',name,payload,{eventID:eventId}); else window.fbq('track',name,payload);
+      if(eventId){sent.add(eventId); if(name==='Purchase')try{localStorage.setItem('vellor-meta-event:'+eventId,'1')}catch(_){}}
+      return true;
+    } catch (_) { return false; }
+  }
+  window.VellorMeta = {track:track};
 
   function savedChoice() {
     try { return localStorage.getItem(STORAGE_KEY); } catch (_) { return null; }
@@ -36,7 +51,7 @@
         s.parentNode.insertBefore(t, s);
       }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
     }
-    window.fbq('init', PIXEL_ID);
+    if (!initialized) { window.fbq('init', PIXEL_ID); initialized = true; }
     window.fbq('consent', 'grant');
     window.fbq('track', 'PageView');
   }
