@@ -21,6 +21,7 @@ import {CATALOG_FROM,CATALOG_WHERE} from '@/lib/catalog-query.mjs';
 import {infinitepayApi,infinitepayLink} from '@/lib/infinitepay-api';
 import {infinitepayReady,buildInfinitepayCheckout,safeInfiniteRef} from '@/lib/infinitepay.mjs';
 import {reconcileInfinitepayBatch} from '@/lib/infinitepay-reconcile';
+import {browserPurchase,registerMetaCheckout,scheduleMetaPurchase} from '@/lib/meta-purchase';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=60;
 async function customer(req){const u=await requireUser(req);ensure(canPurchase(u),'Conta não autorizada a realizar compras.',403);return u}
 async function createCheckout(batch,u){
@@ -62,7 +63,7 @@ export async function GET(req,{params}){try{
  const r=await sql('SELECT g.id,g.order_id,g.checkout_batch_id,g.amount_cents,g.payment_status,g.fulfillment_status,b.checkout_url,g.tracking_code,g.carrier,g.created_at,g.checkout_expires_at,o.order_number FROM supplier_order_groups g LEFT JOIN orders o ON o.id=g.order_id LEFT JOIN infinitepay_checkout_batches b ON b.checkout_batch_id=g.checkout_batch_id AND b.customer_id=g.customer_id WHERE g.checkout_batch_id=$1 AND g.customer_id=$2 ORDER BY g.created_at,g.id',[batch,u.id]);
  ensure(r.rowCount,'Nenhuma tentativa encontrada.',404);
  let meta_purchase=null;
- if(r.rows.every(g=>g.payment_status==='approved'&&g.order_id)&&req.headers.get('cookie')?.split(';').some(v=>v.trim()==='vellor_marketing_consent=accepted')){try{const m=await sql("SELECT b.paid_at,b.total_cents,i.sku_snapshot,i.quantity,i.unit_price_cents FROM infinitepay_checkout_batches b JOIN supplier_order_groups g ON g.checkout_batch_id=b.checkout_batch_id JOIN order_items i ON i.order_id=g.order_id WHERE b.checkout_batch_id=$1 AND b.customer_id=$2 AND b.status='approved' AND b.paid_at>now()-interval '24 hours'",[batch,u.id]);if(m.rows.length){meta_purchase={event_id:'purchase-'+batch,currency:'BRL',value:Number(m.rows[0].total_cents)/100,content_type:'product',content_ids:[...new Set(m.rows.map(i=>i.sku_snapshot))],contents:m.rows.map(i=>({id:i.sku_snapshot,quantity:i.quantity,item_price:i.unit_price_cents/100})),num_items:m.rows.reduce((s,i)=>s+Number(i.quantity),0)};}}catch{ /* Analytics must never block the checkout. */ }}
+ if(q.get('meta')==='1'&&r.rows.every(g=>g.payment_status==='approved'&&g.order_id)&&req.headers.get('cookie')?.split(';').some(v=>v.trim()==='vellor_marketing_consent=accepted')){try{meta_purchase=await browserPurchase(batch,u.id);if(meta_purchase)scheduleMetaPurchase(batch)}catch{/* Analytics must never block the checkout. */}}
  return ok({checkout_id:batch,groups:r.rows,provider:'infinitepay',mode:'real_disabled_by_default',meta_purchase});
  }catch(e){return fail(e)}}
 export async function POST(req,{params}){try{
@@ -82,7 +83,7 @@ export async function POST(req,{params}){try{
  ensure(infinitepayReady(process.env,u),'Checkout InfinitePay bloqueado ate homologacao.',503);
  if(action==='retry-checkout'){
   ensure(uuid(x.checkout_id),'Identificador invalido.',400);
-  return ok(await createCheckout(x.checkout_id,u));
+  const created=await createCheckout(x.checkout_id,u);registerMetaCheckout(req,created.checkout_id);return ok(created);
  }
  ensure(action==='checkout-create','Ação desconhecida.',404);
  ensure(uuid(x.address_id),'Endereco invalido.',400);
@@ -96,7 +97,7 @@ export async function POST(req,{params}){try{
  const recipientCpf=normalizeRecipientCpf(x.recipient_cpf??saved?.cpf);
  ensure(recipientCpf,'Informe um CPF válido do destinatário.',400);
  const prior=await sql('SELECT checkout_batch_id,request_hash FROM checkout_attempts WHERE customer_id=$1 AND idempotency_key=$2',[u.id,x.idempotency_key]);
- if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
+ if(prior.rowCount){const row=prior.rows[0];ensure(row.request_hash===requestHash,'A tentativa pertence a outro carrinho. Atualize os dados.',409);const created=await createCheckout(row.checkout_batch_id,u);registerMetaCheckout(req,created.checkout_id);return ok({...created,provider:'infinitepay',mode:'real_disabled_by_default'});}
  const quote=await quoteCart(x.items,x.coupon,{includeInternal:true,address:recipient,userId:u.id,shippingService:x.shipping_service});
  ensure((x.expected_pix_total_cents??quote.total_cents)===quote.pix_total_cents,'Desconto Pix alterado. Atualize a cotação.',409);
  ensure(quote.total_cents===x.expected_total_cents,'O valor da compra mudou. Atualize a cotação antes de pagar.',409);
@@ -160,6 +161,6 @@ export async function POST(req,{params}){try{
   }
   return batch;
  });
- const created=await createCheckout(reservedBatch,u);
+ const created=await createCheckout(reservedBatch,u);registerMetaCheckout(req,created.checkout_id);
  return ok({checkout_id:reservedBatch,checkout_url:created.checkout_url,provider:'infinitepay',mode:'real_disabled_by_default'},201);
  }catch(e){return fail(e)}}
