@@ -14,3 +14,7 @@ CREATE TABLE IF NOT EXISTS meta_purchase_events (
 );
 CREATE INDEX IF NOT EXISTS meta_purchase_retry_idx ON meta_purchase_events(next_attempt_at) WHERE status IN ('pending','sending');
 CREATE INDEX IF NOT EXISTS meta_purchase_consent_idx ON meta_purchase_events(consent_id);
+CREATE TABLE IF NOT EXISTS meta_consent_revocations (
+ consent_id uuid PRIMARY KEY,
+ revoked_at timestamptz NOT NULL DEFAULT now()
+);
