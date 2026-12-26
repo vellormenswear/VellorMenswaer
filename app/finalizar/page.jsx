@@ -10,7 +10,7 @@ const traceError=(stage,code,message,meta)=>{if(typeof window!=='undefined')wind
 const traceId=()=>typeof window!=='undefined'?window.VellorTrace?.id||null:null;
 async function api(path,body,signal){const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});const x=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(x.error||'Falha ao preparar a compra.');e.code=x.code||null;e.status=r.status;throw e;}return x}
 export default function Checkout(){const [user,setUser]=useState(null),[ordersOpen,setOrdersOpen]=useState(false),[loading,setLoading]=useState(true),[cart,setCart]=useState([]),[coupon,setCoupon]=useState(''),[quote,setQuote]=useState(null),[addresses,setAddresses]=useState([]),[address,setAddress]=useState(''),[message,setMessage]=useState(''),[errorCode,setErrorCode]=useState(''),[sending,setSending]=useState(false);
- const attemptRef=useRef(null),sendingRef=useRef(false),directRef=useRef(false);
+ const attemptRef=useRef(null),sendingRef=useRef(false),directRef=useRef(false),metaCheckoutRef=useRef(false);
  const [checkoutPath,setCheckoutPath]=useState('/finalizar');
  const [recipientCpf,setRecipientCpf]=useState('');
  const [shippingService,setShippingService]=useState(null);
@@ -54,6 +54,7 @@ export default function Checkout(){const [user,setUser]=useState(null),[ordersOp
   }finally{if(!cancelled)setQuoteLoading(false)}},350);
   return()=>{cancelled=true;clearTimeout(timer);controller.abort()};
  },[cart,coupon,address,shippingService,quoteRetry]);
+ useEffect(()=>{if(metaCheckoutRef.current||!user||!quote?.items?.length||!Number.isSafeInteger(quote.total_cents))return;const items=quote.items;const send=()=>{if(!metaCheckoutRef.current&&window.VellorMeta?.track('InitiateCheckout',{currency:'BRL',value:quote.total_cents/100,content_type:'product',content_ids:items.map(i=>i.sku),contents:items.map(i=>({id:i.sku,quantity:i.qty,item_price:i.unit_cents/100})),num_items:items.reduce((s,i)=>s+i.qty,0)}))metaCheckoutRef.current=true};send();window.addEventListener('vellor:meta-ready',send);return()=>window.removeEventListener('vellor:meta-ready',send)},[user,quote]);
  async function finalize(){if(!ready||sendingRef.current)return;sendingRef.current=true;try{setSending(true);setMessage('');setErrorCode('');trace('checkout.create.started',{item_count:cart.length});
   const fingerprint=JSON.stringify([user.id,address,coupon,...(quote.shipping_options?.selected?['superfrete',quote.shipping_options.selected]:[]),...(directRef.current?['direct']:[]),cart.map(i=>[i.sku,i.size||'',i.qty]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
   let previous=attemptRef.current;try{if(!previous)previous=JSON.parse(sessionStorage.getItem('vellor-checkout-attempt')||'null')}catch{}
