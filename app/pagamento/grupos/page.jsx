@@ -8,7 +8,7 @@ const labels={pending:'Aguardando pagamento',approved:'Pago e confirmado',refund
 export default function GroupCheckout(){const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[providerResult,setProviderResult]=useState(null);
  const load=async()=>{try{const params=new URLSearchParams(location.search);const checkout=params.get('checkout_id')||params.get('order_nsu')||(!params.get('order_id')?sessionStorage.getItem('vellor-last-checkout-id'):null);
   const order=params.get('order_id');if(!checkout&&!order)throw Error('Nenhuma tentativa de pagamento selecionada.');
-  const query=checkout?'checkout_id='+encodeURIComponent(checkout):'order_id='+encodeURIComponent(order);
+  const query=(checkout?'checkout_id='+encodeURIComponent(checkout):'order_id='+encodeURIComponent(order))+(window.VellorMeta?.wantsPurchase(checkout)?'&meta=1':'');
   trace('checkout.groups.opened',{phase:'refresh'});let r=await fetch('/api/infinitepay/groups?'+query,{cache:'no-store',headers:{'X-Vellor-Trace-ID':window.VellorTrace?.id||''}});let j=await r.json();
   if(!r.ok)throw Error(j.error);setData(j);setError('');traceOk('checkout.groups.loaded',{group_count:j.groups.length});
   if(j.groups.length&&j.groups.every(g=>g.payment_status==='approved')){
