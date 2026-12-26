@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {marketingConsent,revokedConsent,purchasePayload,purchaseEvent,postMetaPurchase,metaConfigured,META_PIXEL_ID} from '../lib/meta-conversions.mjs';
+const id='a13459a5-4803-48cc-a31b-37c276e62d4d';
+const batch='06c46b19-7262-4911-b4da-77821d8ea351';
+const headers=choice=>new Headers({'cookie':'vellor_marketing_consent='+choice+'; vellor_marketing_id='+id+'; _fbp=fb.1.1730000000000.12345; _fbc=bad','user-agent':'Synthetic browser'});
+const rows=[{sku_snapshot:'SKU-A',quantity:2,unit_price_cents:5990},{sku_snapshot:'SKU-B',quantity:1,unit_price_cents:1000}];
+const row={checkout_batch_id:batch,total_cents:12500,paid_at:'2026-12-26T10:00:00Z',user_agent:'Synthetic browser',email:' Test@EXAMPLE.invalid ',fbp:'fb.1.1730000000000.12345'};
+test('CAPI requires opt-in and valid marketing ID; malformed identifiers are discarded',()=>{
+ assert.equal(marketingConsent(headers('declined')),null);
+ assert.equal(marketingConsent(new Headers({'cookie':'vellor_marketing_consent=accepted'})),null);
+ assert.deepEqual(marketingConsent(headers('accepted')),{id,agent:'Synthetic browser',fbp:'fb.1.1730000000000.12345',fbc:null});
+ assert.equal(revokedConsent(headers('declined')),id);
+ assert.equal(revokedConsent(headers('accepted')),null);
+});
+test('Purchase uses the actual paid amount and stable checkout ID, including all supplier groups',()=>{
+ const p=purchasePayload(batch,12500,rows);
+ assert.equal(p.event_id,'purchase-'+batch);assert.equal(p.value,125);assert.equal(p.currency,'BRL');assert.equal(p.num_items,3);
+ assert.deepEqual(p.content_ids,['SKU-A','SKU-B']);
+ assert.equal(purchasePayload(batch,-1,rows),null);
+ assert.equal(purchasePayload(batch,12500,[]),null);
+ const event=purchaseEvent(row,rows);
+ assert.equal(event.event_id,p.event_id);assert.equal(event.event_name,'Purchase');assert.equal(event.custom_data.value,p.value);
+ assert.equal(event.event_time,Math.floor(Date.parse(row.paid_at)/1000));
+ assert.equal(event.user_data.em[0],createHash('sha256').update('test@example.invalid').digest('hex'));
+ assert.ok(!JSON.stringify(event).includes('Test@EXAMPLE'));
+ assert.equal(event.event_source_url,'https://www.vellorwear.com.br/pagamento/grupos');
+});
+test('CAPI is off in preview or without token; delivery acknowledges only accepted events',async()=>{
+ let called=0;
+ const fetcher=async(url,opts)=>{called++;assert.ok(url.includes('/'+META_PIXEL_ID+'/events'));assert.ok(!url.includes('synthetic-token'));assert.equal(opts.headers.Authorization,'Bearer synthetic-token');assert.equal(JSON.parse(opts.body).data[0].event_id,'purchase-'+batch);return {ok:true,json:async()=>({events_received:1})}};
+ const event=purchaseEvent(row,rows);
+ assert.equal(metaConfigured({VERCEL_ENV:'preview',META_CAPI_ACCESS_TOKEN:'synthetic-token'}),false);
+ assert.equal(await postMetaPurchase(event,{env:{VERCEL_ENV:'production'},fetcher}),false);
+ assert.equal(called,0);
+ const env={VERCEL_ENV:'production',META_CAPI_ACCESS_TOKEN:'synthetic-token'};
+ assert.equal(await postMetaPurchase(event,{env,fetcher}),true);
+ assert.equal(called,1);
+ assert.equal(await postMetaPurchase(event,{env,fetcher:async()=>({ok:true,json:async()=>({events_received:0})})}),false);
+ assert.equal(await postMetaPurchase(event,{env,fetcher:async()=>{throw Error('offline')}}),false);
+});
+test('advertising is separate from financial approval and isolated in its own schema',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const reconcile=read('lib/infinitepay-reconcile.js'),api=read('app/api/infinitepay/[action]/route.js'),delivery=read('lib/meta-purchase.js'),migration=read('db/043_meta_purchase_events.sql');
+ assert.match(reconcile,/if\(result.confirmed&&!result.requires_refund\)\{scheduleMetaPurchase\(batchId\)/);
+ assert.match(api,/q.get\('meta'\)==='1'/);
+ assert.match(delivery,/b.status='approved'/);
+ assert.match(delivery,/g.payment_status<>'approved' OR g.order_id IS NULL/);
+ assert.match(delivery,/lease_until/);
+ assert.match(delivery,/ON CONFLICT\(checkout_batch_id\) DO NOTHING/);
+ assert.match(delivery,/meta_consent_revocations/);
+ assert.match(migration,/CREATE TABLE IF NOT EXISTS meta_purchase_events/);
+ assert.doesNotMatch(migration,/ALTER TABLE (orders|payments|users)/i);
+});
