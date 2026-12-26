@@ -61,7 +61,9 @@ export async function GET(req,{params}){try{
  ensure(uuid(batch),'Checkout invalido.',400);
  const r=await sql('SELECT g.id,g.order_id,g.checkout_batch_id,g.amount_cents,g.payment_status,g.fulfillment_status,b.checkout_url,g.tracking_code,g.carrier,g.created_at,g.checkout_expires_at,o.order_number FROM supplier_order_groups g LEFT JOIN orders o ON o.id=g.order_id LEFT JOIN infinitepay_checkout_batches b ON b.checkout_batch_id=g.checkout_batch_id AND b.customer_id=g.customer_id WHERE g.checkout_batch_id=$1 AND g.customer_id=$2 ORDER BY g.created_at,g.id',[batch,u.id]);
  ensure(r.rowCount,'Nenhuma tentativa encontrada.',404);
- return ok({checkout_id:batch,groups:r.rows,provider:'infinitepay',mode:'real_disabled_by_default'});
+ let meta_purchase=null;
+ if(r.rows.every(g=>g.payment_status==='approved'&&g.order_id)&&req.headers.get('cookie')?.split(';').some(v=>v.trim()==='vellor_marketing_consent=accepted')){try{const m=await sql("SELECT b.paid_at,b.total_cents,i.sku_snapshot,i.quantity,i.unit_price_cents FROM infinitepay_checkout_batches b JOIN supplier_order_groups g ON g.checkout_batch_id=b.checkout_batch_id JOIN order_items i ON i.order_id=g.order_id WHERE b.checkout_batch_id=$1 AND b.customer_id=$2 AND b.status='approved' AND b.paid_at>now()-interval '24 hours'",[batch,u.id]);if(m.rows.length){meta_purchase={event_id:'purchase-'+batch,currency:'BRL',value:Number(m.rows[0].total_cents)/100,content_type:'product',content_ids:[...new Set(m.rows.map(i=>i.sku_snapshot))],contents:m.rows.map(i=>({id:i.sku_snapshot,quantity:i.quantity,item_price:i.unit_price_cents/100})),num_items:m.rows.reduce((s,i)=>s+Number(i.quantity),0)};}}catch{ /* Analytics must never block the checkout. */ }}
+ return ok({checkout_id:batch,groups:r.rows,provider:'infinitepay',mode:'real_disabled_by_default',meta_purchase});
  }catch(e){return fail(e)}}
 export async function POST(req,{params}){try{
  originGuard(req);const {action}=await params;const u=await customer(req);
