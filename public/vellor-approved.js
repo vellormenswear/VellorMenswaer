@@ -179,7 +179,7 @@ function productMatchesSearch(p,all,search){
 }
 // Promotions use only actual public prices already validated by the catalog API.
 function hasPublicPromotion(v){
- return available(v)&&((Number.isFinite(v.regular_price_brl)&&v.regular_price_brl>v.price_brl&&Number(v.promotion_discount_cents)>0)||(Number.isFinite(v.pix_price_brl)&&v.pix_price_brl>=0&&v.pix_price_brl<v.price_brl));
+ return available(v)&&(v.quantity_promotion===true||(Number.isFinite(v.regular_price_brl)&&v.regular_price_brl>v.price_brl&&Number(v.promotion_discount_cents)>0)||(Number.isFinite(v.pix_price_brl)&&v.pix_price_brl>=0&&v.pix_price_brl<v.price_brl));
 }
 function promotionPrice(v){return Number.isFinite(v.pix_price_brl)&&v.pix_price_brl>=0&&v.pix_price_brl<v.price_brl?v.pix_price_brl:v.price_brl}
 function promotionRoots(){return categoryTree.filter(c=>!c.parent_slug&&models.some(p=>departmentMatches(p)&&matchesCategory(p,c.slug)&&groupFor(p).some(hasPublicPromotion)))}
@@ -194,6 +194,7 @@ function renderPromotionCategories(){
 function promotionSavingsLabel(v){
  const regular=v.regular_price_brl,price=v.price_brl,pix=v.pix_price_brl;
  const labels=[];
+ if(v.quantity_promotion===true&&v.quantity_promotion_label)labels.push(v.quantity_promotion_label);
  if(Number.isFinite(regular)&&regular>price&&Number(v.promotion_discount_cents)>0){const pct=Math.floor(100*(Math.round(regular*100)-Math.round(price*100))/Math.round(regular*100));if(pct>0)labels.push(pct+'% de desconto');}
  if(Number.isFinite(pix)&&pix>=0&&pix<price){const pct=Math.floor(100*(Math.round(price*100)-Math.round(pix*100))/Math.round(price*100));if(pct>0)labels.push(pct+'% de desconto no Pix');}
  return labels.map(label=>'<span class="vellor-promotion-saving">'+htmlEsc(label)+'</span>').join('');
@@ -546,9 +547,9 @@ document.getElementById('product-modal').addEventListener('cancel',()=>{document
 window.addEventListener('hashchange',syncCartRoute);
 try{coupon=sessionStorage.getItem('pg-goston-cupom')||''}catch{}
 // Reuse only public catalog fields in this tab; never persist customer/session data.
-const catalogSessionKey='vellor-public-catalog-v3',storefrontReturnKey='vellor-storefront-return-v3',sessionMaxAge=30*60*1000;
+const catalogSessionKey='vellor-public-catalog-v4',storefrontReturnKey='vellor-storefront-return-v3',sessionMaxAge=30*60*1000;
 let catalogSessionSaved=false;
-const listingFields=['sku','name','slug','department','fashion_styles','category','category_slug','parent_slug','parent_category','variant','price_brl','pix_price_brl','regular_price_brl','promotion_discount_cents','sizes','shipping_at_checkout','preparation_days','delivery_days_min','delivery_days_max','delivery_days','image_url','model_cover_url','showcase_image_url','showcase_kind','back_image_url','shipping','affiliate_original','stock_unavailable'];
+const listingFields=['sku','name','slug','department','fashion_styles','category','category_slug','parent_slug','parent_category','variant','price_brl','pix_price_brl','regular_price_brl','promotion_discount_cents','quantity_promotion','quantity_promotion_label','sizes','shipping_at_checkout','preparation_days','delivery_days_min','delivery_days_max','delivery_days','image_url','model_cover_url','showcase_image_url','showcase_kind','back_image_url','shipping','affiliate_original','stock_unavailable'];
 function packSessionCatalog(rows){
  const columns=listingFields.map(k=>{const values=[],indexes=[],map=new Map();for(const p of rows){const v=p[k]??null,key=JSON.stringify(v);if(!map.has(key)){map.set(key,values.length);values.push(v);}indexes.push(map.get(key));}return {values,indexes};});
  return {format:'vellor-catalog-columns-v1',count:rows.length,fields:listingFields,columns};
