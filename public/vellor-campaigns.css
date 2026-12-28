@@ -161,3 +161,6 @@ html[data-season] .brand-top,html[data-season] .vll-brand-top{background-image:v
 
 /* Natal: the announcement shares the exact institutional header gradient. */
 html[data-season="natal"] #vellor-campaign-announcement,.campaign-announcement[data-season="natal"]{background:var(--vll-brand-gradient)}
+
+/* New Year: reserve the header for rockets, timer and navigation. */
+html[data-season="reveillon"] .site-header .campaign-ornament,[data-season="reveillon"] .vll-site-header .campaign-ornament{display:none!important}
