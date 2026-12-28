@@ -6,6 +6,7 @@ import {CAMPAIGN_JOIN,CAMPAIGN_PRICE,CAMPAIGN_DISCOUNT,CAMPAIGN_PIX_JOIN,CAMPAIG
 import {catalogDepartment} from '@/lib/departments.mjs';
 import {sql} from '@/lib/db';import {ok,fail,HttpError} from '@/lib/http';
 import {CATALOG_IMAGE,CATALOG_FROM,CATALOG_WHERE,CATALOG_SORT_TIME,CATALOG_CURSOR_TIME,parseCatalogPage} from '@/lib/catalog-query.mjs';
+import {readQuantityRule} from '@/lib/quantity-discount.mjs';
 import {packCatalog} from '@/lib/catalog-wire.mjs';
 // Read the same gallery choices once per product/variant, not once for each repeated join.
 const FAST_FROM=CATALOG_FROM.replace(/LEFT JOIN LATERAL \(SELECT url FROM product_images[\s\S]+?cover ON true/,'LEFT JOIN catalog_covers cover ON cover.product_id=p.id');
@@ -41,7 +42,10 @@ export async function GET(req){try{
  WHERE ${CATALOG_WHERE}
  ORDER BY page.sort_at,page.id,v.created_at,v.id`,[page.time,page.id,page.limit+1,page.limit,department,slug,SNECKERS_SUPPLIER_ID,listing]);
  const last=r.rows.at(-1),next_cursor=last?._has_more?last._cursor_time+'|'+last._model_id:null;
- let products=r.rows.map(({_model_id,_cursor_time,_has_more,_affiliate_supplier,_affiliate_category,_pix_cents,_unit_cents,_cost_cents,...x})=>{const plan=_pix_cents<_unit_cents&&_unit_cents>_cost_cents?pixPlan([{total:_unit_cents,subtotal:_unit_cents,cost:_cost_cents,items:[{unit_cents:_unit_cents,pix_unit_cents:_pix_cents,qty:1}]}]):{floor:0};return {...x,affiliate_original:affiliateOriginal({supplier_id:_affiliate_supplier,category_id:_affiliate_category}),pix_price_brl:plan.floor>0?(_unit_cents-plan.floor)/100:null,regular_price_brl:Number(x.regular_price_brl),price_brl:x.price_brl===null?null:Number(x.price_brl),base_price_brl:x.base_price_brl===null?null:Number(x.base_price_brl),image_data:x.image_url||null,delivery_days:x.delivery_days_min===null||x.delivery_days_max===null?null:[Number(x.preparation_days||0)+Number(x.delivery_days_min),Number(x.preparation_days||0)+Number(x.delivery_days_max)]}});
+ const quantityRule=await readQuantityRule(sql);
+ const quantityIds=new Set(quantityRule.product_ids);
+ const comboByProduct=new Map((quantityRule.christmas_combos||[]).flatMap(f=>f.product_ids.map(id=>[id,f])));
+ let products=r.rows.map(({_model_id,_cursor_time,_has_more,_affiliate_supplier,_affiliate_category,_pix_cents,_unit_cents,_cost_cents,...x})=>{const plan=_pix_cents<_unit_cents&&_unit_cents>_cost_cents?pixPlan([{total:_unit_cents,subtotal:_unit_cents,cost:_cost_cents,items:[{unit_cents:_unit_cents,pix_unit_cents:_pix_cents,qty:1}]}]):{floor:0};const family=comboByProduct.get(_model_id);const tiers=family&&Number(_unit_cents)===family.unit_cents?family.tiers:[];const legacy=quantityRule.enabled&&(quantityRule.legacy_enabled??quantityRule.enabled)&&quantityRule.bps>0&&(quantityRule.scope==='store'||quantityIds.has(_model_id));return {...x,quantity_promotion:tiers.length>0||legacy,quantity_promotion_label:tiers.length?tiers.map(t=>t.quantity+' por R$ '+(t.total_cents/100).toFixed(2).replace('.',',')).join(' ou '):legacy?'Desconto a partir de '+quantityRule.min_qty+' unidades':null,affiliate_original:affiliateOriginal({supplier_id:_affiliate_supplier,category_id:_affiliate_category}),pix_price_brl:plan.floor>0?(_unit_cents-plan.floor)/100:null,regular_price_brl:Number(x.regular_price_brl),price_brl:x.price_brl===null?null:Number(x.price_brl),base_price_brl:x.base_price_brl===null?null:Number(x.base_price_brl),image_data:x.image_url||null,delivery_days:x.delivery_days_min===null||x.delivery_days_max===null?null:[Number(x.preparation_days||0)+Number(x.delivery_days_min),Number(x.preparation_days||0)+Number(x.delivery_days_max)]}});
  if(listing)products=products.map(({description,original_gallery,image_data,base_price_brl,...card})=>card);
  return ok(new URL(req.url).searchParams.get('format')==='compact'?packCatalog(products,next_cursor):{products,next_cursor,has_more:!!next_cursor});
 }catch(e){return fail(e)}}
